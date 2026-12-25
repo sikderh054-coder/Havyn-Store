@@ -11,12 +11,12 @@ export const INITIAL_APPS: HavynApp[] = [
     id: 'havyn-calculator',
     name: 'Havyn Calculator',
     version: 'v1.0',
-    size: '14.2 MB',
+    size: '20.5 MB',
     category: 'Utilities',
     description:
       'Next-generation dark glassmorphism native Android calculator featuring instant Bangla/English toggle, live word conversion, Discount calculator, Split Bill, and exact Age calculator.',
     downloadUrl:
-      'https://github.com/hasibshikder/havyn-releases/releases/latest/download/havyn-calculator-v1.0.apk',
+      'https://github.com/sikderh054-coder/Havyn-Calc/releases/download/v1.0/Havyn-Calculator-v1.0.apk',
     visibility: 'public',
     featured: true,
     iconUrl: '/src/assets/images/havyn_calc_icon_1798193767112.jpg',

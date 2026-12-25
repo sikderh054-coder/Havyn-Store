@@ -11,6 +11,8 @@ import {
   Instagram,
   ArrowUpRight,
   ArrowLeft,
+  CloudUpload,
+  Loader2,
 } from 'lucide-react';
 import { AppViewMode, FilterCategory, HavynApp } from './types/havyn';
 import {
@@ -21,6 +23,11 @@ import {
   saveStoredTheme,
 } from './data/initialApps';
 import { MASTER_ADMIN_SHA256, decryptUrlAesGcm } from './utils/crypto';
+import {
+  GithubSyncConfig,
+  loadGithubSyncConfig,
+  publishAppsToGithub,
+} from './utils/githubSync';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { TopNav } from './components/TopNav';
 import { MobileDock } from './components/MobileDock';
@@ -30,6 +37,7 @@ import { QrShareModal } from './components/QrShareModal';
 import { PasscodeModal } from './components/PasscodeModal';
 import { AdminDrawer } from './components/AdminDrawer';
 import { DownloadToast, ToastState } from './components/DownloadToast';
+import { GithubSyncPanel, SyncStatusState } from './components/GithubSyncPanel';
 
 const FILTER_CATEGORIES: FilterCategory[] = ['All', 'Utilities', 'Tools', 'Security', 'Games'];
 
@@ -52,6 +60,13 @@ export default function App() {
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<HavynApp | null>(null);
+
+  // GitHub Live Sync state (PAT stored strictly in localStorage)
+  const [githubConfig, setGithubConfig] = useState<GithubSyncConfig>(() =>
+    loadGithubSyncConfig()
+  );
+  const [syncExpanded, setSyncExpanded] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatusState>({ kind: 'idle' });
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const [copiedConfigHeader, setCopiedConfigHeader] = useState(false);
@@ -81,6 +96,27 @@ export default function App() {
     }
     saveStoredTheme(theme);
   }, [theme]);
+
+  // Fetch live catalog from ./apps.json?t=<timestamp> with offline fallback
+  useEffect(() => {
+    let active = true;
+    const fetchLiveCatalog = async () => {
+      try {
+        const res = await fetch(`./apps.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as unknown;
+        if (active && Array.isArray(data) && data.length > 0) {
+          setApps(data as HavynApp[]);
+        }
+      } catch {
+        // Offline or unreachable: keep bundled/localStorage fallback apps
+      }
+    };
+    fetchLiveCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Persist apps to localStorage
   useEffect(() => {
@@ -316,10 +352,42 @@ export default function App() {
     try {
       await navigator.clipboard.writeText(JSON.stringify(apps, null, 2));
       setCopiedConfigHeader(true);
-      showNotice('Config JSON copied', 'Ready to paste into initialApps.ts.', 'success');
+      showNotice('Config JSON copied', 'Ready to paste into public/apps.json.', 'success');
       setTimeout(() => setCopiedConfigHeader(false), 1800);
     } catch {
       showNotice('Clipboard unavailable', 'Use the Admin drawer to copy.', 'info');
+    }
+  };
+
+  const handlePublishLive = async () => {
+    if (!githubConfig.token.trim()) {
+      setSyncExpanded(true);
+      setSyncStatus({
+        kind: 'error',
+        message: 'Add and save your GitHub Personal Access Token below first.',
+      });
+      return;
+    }
+
+    setSyncStatus({ kind: 'syncing', message: 'Syncing...' });
+    try {
+      const result = await publishAppsToGithub(githubConfig, apps);
+      setSyncStatus({
+        kind: 'success',
+        message: 'Published Live! Changes appear for all visitors within 30 seconds',
+        commitUrl: result.commitUrl,
+      });
+      showNotice(
+        'Published Live!',
+        'Changes appear for all visitors within 30 seconds.',
+        'success'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to publish changes to GitHub.';
+      setSyncStatus({ kind: 'error', message: msg });
+      setSyncExpanded(true);
+      showNotice('Live publish failed', msg, 'info');
     }
   };
 
@@ -339,7 +407,7 @@ export default function App() {
             onChangeView={handleChangeView}
           />
 
-          <main className="flex-1 pb-24 md:pb-16">
+          <main className="flex-1 pb-28 md:pb-16">
             {/* Compact App Store / Hidden Apps / Master Admin catalog (NO large hero banner) */}
             <section
               id="catalog-sector"
@@ -360,56 +428,87 @@ export default function App() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.24 }}
-                    className="havyn-glass-vault mb-6 flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
                   >
-                    <div className="space-y-1">
-                      <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-red-700 dark:text-amber-300">
-                        <ShieldAlert className="h-3.5 w-3.5" />
-                        Master Admin Panel
+                    <div className="havyn-glass-vault mb-4 flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-red-700 dark:text-amber-300">
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          Master Admin Panel
+                        </div>
+                        <h1 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-2xl">
+                          Private Releases &amp; Live Admin
+                        </h1>
+                        <p className="max-w-lg text-xs text-slate-600 dark:text-zinc-300 sm:text-sm">
+                          Publish public or password-locked apps with AES-GCM encrypted APK URLs, edit builds, and push live to GitHub.
+                        </p>
                       </div>
-                      <h1 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-2xl">
-                        Private Releases &amp; Live Admin
-                      </h1>
-                      <p className="max-w-lg text-xs text-slate-600 dark:text-zinc-300 sm:text-sm">
-                        Publish public or password-locked apps with AES-GCM encrypted APK URLs, edit builds, or export your config JSON.
-                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handlePublishLive}
+                          disabled={syncStatus.kind === 'syncing'}
+                          className="havyn-cta-vault inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-all disabled:opacity-70"
+                        >
+                          {syncStatus.kind === 'syncing' ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CloudUpload className="h-4 w-4" />
+                          )}
+                          {syncStatus.kind === 'syncing'
+                            ? 'Syncing...'
+                            : 'Publish Changes Live'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingApp(null);
+                            setAdminDrawerOpen(true);
+                          }}
+                          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/25 bg-white/75 px-4 text-xs font-semibold text-red-800 whitespace-nowrap transition-colors hover:bg-white dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/20"
+                        >
+                          <Plus className="h-4 w-4" />
+                          Publish New App
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleCopyConfigQuick}
+                          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/20 bg-white/65 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-black/40 dark:text-zinc-200 dark:hover:bg-black/60"
+                        >
+                          {copiedConfigHeader ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          Copy JSON
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleExitAdmin}
+                          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/70 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1] dark:hover:text-white"
+                        >
+                          <Lock className="h-3.5 w-3.5" />
+                          Exit Admin
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingApp(null);
-                          setAdminDrawerOpen(true);
-                        }}
-                        className="havyn-cta-vault inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-all"
-                      >
-                        <Plus className="h-4 w-4" />
-                        Publish New App
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleCopyConfigQuick}
-                        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/25 bg-white/70 px-4 text-xs font-medium text-red-800 whitespace-nowrap transition-colors hover:bg-white dark:border-amber-400/25 dark:bg-black/40 dark:text-amber-100 dark:hover:border-amber-400/45 dark:hover:bg-black/60"
-                      >
-                        {copiedConfigHeader ? (
-                          <Check className="h-3.5 w-3.5" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                        Copy Config JSON
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleExitAdmin}
-                        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/70 px-4 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1] dark:hover:text-white"
-                      >
-                        <Lock className="h-3.5 w-3.5" />
-                        Exit Admin
-                      </button>
-                    </div>
+                    <GithubSyncPanel
+                      config={githubConfig}
+                      expanded={syncExpanded}
+                      status={syncStatus}
+                      onToggleExpanded={() => setSyncExpanded((prev) => !prev)}
+                      onConfigChange={(next) => {
+                        setGithubConfig(next);
+                        if (syncStatus.kind === 'error') {
+                          setSyncStatus({ kind: 'idle' });
+                        }
+                      }}
+                      onNotify={showNotice}
+                    />
                   </motion.div>
                 ) : viewMode === 'hidden' ? (
                   <motion.div
@@ -655,7 +754,7 @@ export default function App() {
           </main>
 
           {/* Clean Minimal Footer */}
-          <footer className="border-t border-slate-900/8 px-4 py-6 pb-24 dark:border-white/[0.06] sm:px-6 md:pb-8">
+          <footer className="border-t border-slate-900/8 px-4 py-6 pb-28 dark:border-white/[0.06] sm:px-6 md:pb-8">
             <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-500 sm:flex-row">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-slate-800 dark:text-zinc-300">Havyn</span>

@@ -224,7 +224,7 @@ export function AdminDrawer({
             {/* Form Body */}
             <form
               onSubmit={handleSubmit}
-              className="flex flex-1 flex-col space-y-4 overflow-y-auto px-5 py-5 sm:px-6"
+              className="flex flex-1 flex-col space-y-4 overflow-y-auto px-5 py-5 pb-28 sm:px-6 sm:pb-6"
             >
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300">
