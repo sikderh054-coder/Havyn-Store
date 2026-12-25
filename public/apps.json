@@ -1,96 +1,104 @@
-[
-  {
-    "id": "havyn-calculator",
-    "name": "Havyn Calculator",
-    "version": "v1.0",
-    "size": "20.5 MB",
-    "category": "Utilities",
-    "description": "Next-generation dark glassmorphism native Android calculator featuring instant Bangla/English toggle, live word conversion, Discount calculator, Split Bill, and exact Age calculator.",
-    "downloadUrl": "https://github.com/sikderh054-coder/Havyn-Calc/releases/download/v1.0/Havyn-Calculator-v1.0.apk",
-    "visibility": "public",
-    "featured": true,
-    "iconUrl": "/src/assets/images/havyn_calc_icon_1798193767112.jpg",
-    "bannerUrl": "/src/assets/images/havyn_calc_showcase_1798193768522.jpg",
-    "specs": ["v1.0", "Native APK", "Offline Ready", "100% Ad-Free"],
-    "highlights": [
-      "Instant Bangla & English numeral engine",
-      "Real-time number-to-words readout",
-      "Built-in Discount & Split Bill tools",
-      "Precision Age calculator with countdown"
-    ],
-    "releaseDate": "2026-12",
-    "minAndroid": "Android 9.0+",
-    "packageName": "dev.havyn.calculator",
-    "previewSlides": [
-      {
-        "id": "calc-1",
-        "title": "Dual-Language Keypad & Live Words",
-        "caption": "Toggle instantaneously between English and বাংলা numerals while viewing live spoken-word conversion below every result.",
-        "type": "calc-core"
-      },
-      {
-        "id": "calc-2",
-        "title": "Discount & Split Bill Studio",
-        "caption": "Compute retail discounts, savings deltas, and evenly split group bills with zero clutter and instant rounding.",
-        "type": "calc-finance"
-      },
-      {
-        "id": "calc-3",
-        "title": "Exact Age Calculator",
-        "caption": "Calculate chronological age down to years, months, and days with an automatic countdown to your next birthday.",
-        "type": "calc-age"
-      },
-      {
-        "id": "calc-4",
-        "title": "Obsidian Glass Architecture",
-        "caption": "Crafted natively for crisp 120Hz OLED readability, zero background telemetry, and true offline execution.",
-        "type": "showcase-image",
-        "imageUrl": "/src/assets/images/havyn_calc_showcase_1798193768522.jpg"
-      }
-    ]
+{
+  "notice": {
+    "enabled": false,
+    "text": ""
   },
-  {
-    "id": "havyn-cipher-tool",
-    "name": "Havyn Cipher Tool",
-    "version": "v1.0",
-    "size": "9.8 MB",
-    "category": "Security",
-    "description": "Restricted zero-knowledge Android utility for offline payload hashing, local AES-256 text encryption, key entropy auditing, and ephemeral clipboard sanitization.",
-    "downloadUrl": "",
-    "visibility": "vault",
-    "featured": true,
-    "iconUrl": "/src/assets/images/havyn_cipher_icon_1798193768899.jpg",
-    "bannerUrl": "/src/assets/images/havyn_cipher_showcase_1798193769370.jpg",
-    "specs": ["v1.0", "Vault Build", "AES-256", "Zero-Trace"],
-    "highlights": [
-      "Hardware-backed local key derivation",
-      "Offline SHA-256 / Base64 / XOR inspection",
-      "Auto-clearing encrypted clipboard timer",
-      "Air-gapped build with no network permission"
-    ],
-    "releaseDate": "2026-12",
-    "minAndroid": "Android 10.0+",
-    "packageName": "dev.havyn.cipher",
-    "passwordHash": "cc0e98fd3f45eaef5114a7683d4d515e4580171727f3d62818966562d203e969",
-    "encryptedDownloadUrl": {
-      "salt": "NGMRQv/NBVtjLGizjO5ysQ==",
-      "iv": "SbJFWR8q6Tu+vNua",
-      "data": "0qXmzo2fsb/PXWJT2EOmuaj3nBtnMtElzIIw0fPwqzG1UbZ932Q7bnk8cSPUxBR5ZrpIXOIiL1eug99NI57jNs+qeFssUvsJWvvl8IyQKBeWMM5EjfyxwMQa+odXMJ/de8Jsr6l8XYOA8pRh6w=="
+  "apps": [
+    {
+      "id": "havyn-calculator",
+      "name": "Havyn Calculator",
+      "version": "v1.0",
+      "size": "20.5 MB",
+      "category": "Utilities",
+      "description": "Next-generation dark glassmorphism native Android calculator featuring instant Bangla/English toggle, live word conversion, Discount calculator, Split Bill, and exact Age calculator.",
+      "downloadUrl": "https://github.com/sikderh054-coder/Havyn-Calc/releases/download/v1.0/Havyn-Calculator-v1.0.apk",
+      "visibility": "public",
+      "live": true,
+      "featured": true,
+      "iconUrl": "/src/assets/images/havyn_calc_icon_1798193767112.jpg",
+      "bannerUrl": "/src/assets/images/havyn_calc_showcase_1798193768522.jpg",
+      "specs": ["v1.0", "Native APK", "Offline Ready", "100% Ad-Free"],
+      "highlights": [
+        "Instant Bangla & English numeral engine",
+        "Real-time number-to-words readout",
+        "Built-in Discount & Split Bill tools",
+        "Precision Age calculator with countdown"
+      ],
+      "releaseDate": "2026-12",
+      "minAndroid": "Android 9.0+",
+      "packageName": "dev.havyn.calculator",
+      "previewSlides": [
+        {
+          "id": "calc-1",
+          "title": "Dual-Language Keypad & Live Words",
+          "caption": "Toggle instantaneously between English and বাংলা numerals while viewing live spoken-word conversion below every result.",
+          "type": "calc-core"
+        },
+        {
+          "id": "calc-2",
+          "title": "Discount & Split Bill Studio",
+          "caption": "Compute retail discounts, savings deltas, and evenly split group bills with zero clutter and instant rounding.",
+          "type": "calc-finance"
+        },
+        {
+          "id": "calc-3",
+          "title": "Exact Age Calculator",
+          "caption": "Calculate chronological age down to years, months, and days with an automatic countdown to your next birthday.",
+          "type": "calc-age"
+        },
+        {
+          "id": "calc-4",
+          "title": "Obsidian Glass Architecture",
+          "caption": "Crafted natively for crisp 120Hz OLED readability, zero background telemetry, and true offline execution.",
+          "type": "showcase-image",
+          "imageUrl": "/src/assets/images/havyn_calc_showcase_1798193768522.jpg"
+        }
+      ]
     },
-    "previewSlides": [
-      {
-        "id": "cipher-1",
-        "title": "Offline Cipher & SHA-256 Workbench",
-        "caption": "Test real client-side SHA-256 hashing and Base64 payload encoding directly inside the restricted preview console.",
-        "type": "cipher-workbench"
+    {
+      "id": "havyn-cipher-tool",
+      "name": "Havyn Cipher Tool",
+      "version": "v1.0",
+      "size": "9.8 MB",
+      "category": "Security",
+      "description": "Restricted zero-knowledge Android utility for offline payload hashing, local AES-256 text encryption, key entropy auditing, and ephemeral clipboard sanitization.",
+      "downloadUrl": "",
+      "visibility": "vault",
+      "live": true,
+      "featured": true,
+      "iconUrl": "/src/assets/images/havyn_cipher_icon_1798193768899.jpg",
+      "bannerUrl": "/src/assets/images/havyn_cipher_showcase_1798193769370.jpg",
+      "specs": ["v1.0", "Vault Build", "AES-256", "Zero-Trace"],
+      "highlights": [
+        "Hardware-backed local key derivation",
+        "Offline SHA-256 / Base64 / XOR inspection",
+        "Auto-clearing encrypted clipboard timer",
+        "Air-gapped build with no network permission"
+      ],
+      "releaseDate": "2026-12",
+      "minAndroid": "Android 10.0+",
+      "packageName": "dev.havyn.cipher",
+      "passwordHash": "cc0e98fd3f45eaef5114a7683d4d515e4580171727f3d62818966562d203e969",
+      "encryptedDownloadUrl": {
+        "salt": "NGMRQv/NBVtjLGizjO5ysQ==",
+        "iv": "SbJFWR8q6Tu+vNua",
+        "data": "0qXmzo2fsb/PXWJT2EOmuaj3nBtnMtElzIIw0fPwqzG1UbZ932Q7bnk8cSPUxBR5ZrpIXOIiL1eug99NI57jNs+qeFssUvsJWvvl8IyQKBeWMM5EjfyxwMQa+odXMJ/de8Jsr6l8XYOA8pRh6w=="
       },
-      {
-        "id": "cipher-2",
-        "title": "Zero-Network Security Module",
-        "caption": "Distributed exclusively through Hidden Apps with stripped internet permissions and AES-GCM encrypted download URLs.",
-        "type": "showcase-image",
-        "imageUrl": "/src/assets/images/havyn_cipher_showcase_1798193769370.jpg"
-      }
-    ]
-  }
-]
+      "previewSlides": [
+        {
+          "id": "cipher-1",
+          "title": "Offline Cipher & SHA-256 Workbench",
+          "caption": "Test real client-side SHA-256 hashing and Base64 payload encoding directly inside the restricted preview console.",
+          "type": "cipher-workbench"
+        },
+        {
+          "id": "cipher-2",
+          "title": "Zero-Network Security Module",
+          "caption": "Distributed exclusively through Hidden Apps with stripped internet permissions and AES-GCM encrypted download URLs.",
+          "type": "showcase-image",
+          "imageUrl": "/src/assets/images/havyn_cipher_showcase_1798193769370.jpg"
+        }
+      ]
+    }
+  ]
+}

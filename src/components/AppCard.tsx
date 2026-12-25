@@ -1,18 +1,25 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Download,
   Eye,
   QrCode,
   Shield,
+  ShieldCheck,
   Smartphone,
   Pencil,
   Trash2,
   Globe,
   Lock,
   Unlock,
+  Copy,
+  Check,
+  ChevronDown,
+  Star,
+  EyeOff,
 } from 'lucide-react';
 import { HavynApp } from '../types/havyn';
+import { sanitizeImageUrl } from '../utils/sanitize';
 
 interface AppCardProps {
   app: HavynApp;
@@ -25,8 +32,11 @@ interface AppCardProps {
   onPreview: (app: HavynApp) => void;
   onQrShare: (app: HavynApp) => void;
   onDownload: (app: HavynApp) => void;
+  onCopyLink?: (app: HavynApp) => void;
   onEdit?: (app: HavynApp) => void;
   onToggleVisibility?: (app: HavynApp) => void;
+  onToggleLive?: (app: HavynApp) => void;
+  onToggleFeatured?: (app: HavynApp) => void;
   onDelete?: (app: HavynApp) => void;
 }
 
@@ -41,18 +51,54 @@ export function AppCard({
   onPreview,
   onQrShare,
   onDownload,
+  onCopyLink,
   onEdit,
   onToggleVisibility,
+  onToggleLive,
+  onToggleFeatured,
   onDelete,
 }: AppCardProps) {
   const [iconError, setIconError] = useState(false);
   const [bannerError, setBannerError] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
 
   const isVaultCard = vaultMode || app.visibility === 'vault';
+  const isHiddenFromPublic = app.live === false;
+  const safeIconUrl = sanitizeImageUrl(app.iconUrl);
+  const safeBannerUrl = sanitizeImageUrl(app.bannerUrl);
 
   const handleLockedClick = () => {
     if (locked && onUnlockRequest) {
       onUnlockRequest(app);
+    }
+  };
+
+  const handleCopyStoreLink = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const url = window.location.href;
+    let success = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      success = true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        success = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        success = false;
+      }
+    }
+    if (success) {
+      setCopiedLink(true);
+      onCopyLink?.(app);
+      window.setTimeout(() => setCopiedLink(false), 1800);
     }
   };
 
@@ -69,6 +115,8 @@ export function AppCard({
         className={`group relative overflow-hidden rounded-3xl transition-all duration-300 ${
           isVaultCard ? 'havyn-glass-vault' : 'havyn-glass'
         } ${locked ? 'cursor-pointer' : ''} ${
+          adminControls && isHiddenFromPublic ? 'opacity-80' : ''
+        } ${
           highlighted
             ? isVaultCard
               ? 'ring-1 ring-amber-500/40 dark:ring-amber-400/50'
@@ -89,9 +137,9 @@ export function AppCard({
                       : 'border-slate-900/12 bg-slate-900 dark:border-white/15 dark:bg-[#08090d]'
                   }`}
                 >
-                  {app.iconUrl && !iconError ? (
+                  {safeIconUrl && !iconError ? (
                     <img
-                      src={app.iconUrl}
+                      src={safeIconUrl}
                       alt={`${app.name} icon`}
                       referrerPolicy="no-referrer"
                       onError={() => setIconError(true)}
@@ -148,6 +196,14 @@ export function AppCard({
                         >
                           {app.visibility === 'vault' ? 'Hidden Apps' : 'Public Store'}
                         </span>
+                        {isHiddenFromPublic && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-zinc-600">
+                              ·
+                            </span>
+                            <span className="text-slate-500 dark:text-zinc-400">Paused</span>
+                          </>
+                        )}
                       </>
                     )}
                   </div>
@@ -178,6 +234,15 @@ export function AppCard({
                       </span>
                     ))}
                   </div>
+
+                  {!locked && (
+                    <div className="pt-0.5">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300">
+                        <ShieldCheck className="h-3 w-3 shrink-0" />
+                        Verified Safe · Ad-Free
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -276,11 +341,70 @@ export function AppCard({
                     <QrCode className="h-4 w-4 shrink-0 text-slate-600 dark:text-zinc-300" />
                     <span>QR Share</span>
                   </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={handleCopyStoreLink}
+                    className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-slate-900/12 bg-slate-900/[0.03] px-4 text-[13px] font-medium text-slate-700 whitespace-nowrap transition-colors hover:border-slate-900/25 hover:bg-slate-900/[0.08] hover:text-slate-950 dark:border-white/12 dark:bg-white/[0.03] dark:text-zinc-200 dark:hover:border-white/26 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                  >
+                    {copiedLink ? (
+                      <Check className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                    ) : (
+                      <Copy className="h-4 w-4 shrink-0 text-slate-600 dark:text-zinc-300" />
+                    )}
+                    <span>{copiedLink ? 'Link Copied!' : 'Copy Link'}</span>
+                  </motion.button>
                 </div>
               )}
 
               {adminControls && (
-                <div className="flex items-center gap-1.5 pt-1 sm:pt-0">
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 sm:pt-0">
+                  {onToggleLive && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!isHiddenFromPublic}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleLive(app);
+                      }}
+                      title={isHiddenFromPublic ? 'Set Live for visitors' : 'Hide from visitors'}
+                      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                        isHiddenFromPublic
+                          ? 'border-slate-900/15 bg-slate-900/[0.05] text-slate-600 hover:bg-slate-900/[0.1] dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400 dark:hover:text-zinc-200'
+                          : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:border-emerald-400/30 dark:bg-emerald-500/12 dark:text-emerald-200'
+                      }`}
+                    >
+                      {isHiddenFromPublic ? (
+                        <EyeOff className="h-3 w-3" />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                      )}
+                      {isHiddenFromPublic ? 'Hidden' : 'Live'}
+                    </button>
+                  )}
+                  {onToggleFeatured && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(app.featured)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFeatured(app);
+                      }}
+                      title={app.featured ? 'Featured release' : 'Set as Featured Release'}
+                      className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                        app.featured
+                          ? 'border-amber-500/40 bg-amber-500/15 text-amber-900 hover:bg-amber-500/25 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-200'
+                          : 'border-slate-900/12 bg-white/70 text-slate-600 hover:text-slate-950 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400 dark:hover:text-white'
+                      }`}
+                    >
+                      <Star className={`h-3 w-3 ${app.featured ? 'fill-current' : ''}`} />
+                      Featured
+                    </button>
+                  )}
                   {onToggleVisibility && (
                     <button
                       type="button"
@@ -298,7 +422,7 @@ export function AppCard({
                           ? 'Move to Public Store'
                           : 'Move to Hidden Apps'
                       }
-                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-900/12 bg-white/70 text-slate-700 transition-colors hover:border-red-500/40 hover:text-red-700 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-amber-400/40 dark:hover:text-amber-200"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-slate-900/12 bg-white/70 text-slate-700 transition-colors hover:border-red-500/40 hover:text-red-700 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-amber-400/40 dark:hover:text-amber-200"
                     >
                       {app.visibility === 'vault' ? (
                         <Globe className="h-3.5 w-3.5" />
@@ -316,7 +440,7 @@ export function AppCard({
                       }}
                       title="Edit app"
                       aria-label={`Edit ${app.name}`}
-                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-900/12 bg-white/70 text-slate-700 transition-colors hover:border-slate-900/30 hover:text-slate-950 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/30 dark:hover:text-white"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-slate-900/12 bg-white/70 text-slate-700 transition-colors hover:border-slate-900/30 hover:text-slate-950 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/30 dark:hover:text-white"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -330,7 +454,7 @@ export function AppCard({
                       }}
                       title="Delete app"
                       aria-label={`Delete ${app.name}`}
-                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-red-500/25 bg-red-500/10 text-red-700 transition-colors hover:border-red-500/50 hover:bg-red-500/20 dark:border-red-400/20 dark:text-red-300"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-red-500/25 bg-red-500/10 text-red-700 transition-colors hover:border-red-500/50 hover:bg-red-500/20 dark:border-red-400/20 dark:text-red-300"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -338,6 +462,43 @@ export function AppCard({
                 </div>
               )}
             </div>
+
+            {/* Collapsible How to Install APK guide */}
+            {!locked && (
+              <div className="mt-4 border-t border-slate-900/8 pt-3 dark:border-white/[0.07]">
+                <button
+                  type="button"
+                  onClick={() => setInstallOpen((v) => !v)}
+                  aria-expanded={installOpen}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-xs font-medium text-slate-600 transition-colors hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-200"
+                >
+                  <span>How to Install APK</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                      installOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                <AnimatePresence initial={false}>
+                  {installOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <ol className="mt-2.5 space-y-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                        <li>1. Tap <strong className="font-medium text-slate-800 dark:text-zinc-200">Download APK</strong> to save the signed file directly.</li>
+                        <li>2. Open the downloaded file from your notifications or Files app.</li>
+                        <li>3. If Android asks, tap <strong className="font-medium text-slate-800 dark:text-zinc-200">Settings</strong> and enable <strong className="font-medium text-slate-800 dark:text-zinc-200">Install from unknown sources</strong> for your browser.</li>
+                        <li>4. Tap <strong className="font-medium text-slate-800 dark:text-zinc-200">Install</strong>. You can turn that permission back off afterward.</li>
+                      </ol>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
           </div>
 
           {/* Right Media Showcase Column */}
@@ -348,10 +509,10 @@ export function AppCard({
                 : 'border-slate-900/8 bg-[#050608] dark:border-white/[0.07]'
             }`}
           >
-            {app.bannerUrl && !bannerError ? (
+            {safeBannerUrl && !bannerError ? (
               <>
                 <img
-                  src={app.bannerUrl}
+                  src={safeBannerUrl}
                   alt={`${app.name} showcase`}
                   referrerPolicy="no-referrer"
                   onError={() => setBannerError(true)}
@@ -424,7 +585,9 @@ export function AppCard({
       onClick={locked ? handleLockedClick : undefined}
       className={`group relative flex h-full flex-col justify-between overflow-hidden rounded-3xl p-5 transition-all duration-300 sm:p-6 ${
         isVaultCard ? 'havyn-glass-vault' : 'havyn-glass'
-      } ${locked ? 'cursor-pointer' : ''}`}
+      } ${locked ? 'cursor-pointer' : ''} ${
+        adminControls && isHiddenFromPublic ? 'opacity-80' : ''
+      }`}
     >
       <div className="space-y-4">
         <div className="flex items-start justify-between gap-3">
@@ -436,9 +599,9 @@ export function AppCard({
                   : 'border-slate-900/12 bg-slate-900 dark:border-white/12 dark:bg-[#07080b]'
               }`}
             >
-              {app.iconUrl && !iconError ? (
+              {safeIconUrl && !iconError ? (
                 <img
-                  src={app.iconUrl}
+                  src={safeIconUrl}
                   alt={`${app.name} icon`}
                   referrerPolicy="no-referrer"
                   onError={() => setIconError(true)}
@@ -483,6 +646,9 @@ export function AppCard({
                     e.stopPropagation();
                     onToggleVisibility(app);
                   }}
+                  title={
+                    app.visibility === 'vault' ? 'Move to Public Store' : 'Move to Hidden Apps'
+                  }
                   aria-label="Toggle visibility"
                   className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-slate-900/12 bg-white/70 text-slate-700 hover:border-red-500/40 hover:text-red-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-amber-400/40 dark:hover:text-amber-200"
                 >
@@ -523,6 +689,53 @@ export function AppCard({
           )}
         </div>
 
+        {adminControls && (onToggleLive || onToggleFeatured) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onToggleLive && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!isHiddenFromPublic}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleLive(app);
+                }}
+                className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                  isHiddenFromPublic
+                    ? 'border-slate-900/15 bg-slate-900/[0.05] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/12 dark:text-emerald-200'
+                }`}
+              >
+                {isHiddenFromPublic ? (
+                  <EyeOff className="h-3 w-3" />
+                ) : (
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                )}
+                {isHiddenFromPublic ? 'Hidden' : 'Live'}
+              </button>
+            )}
+            {onToggleFeatured && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(app.featured)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFeatured(app);
+                }}
+                className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                  app.featured
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-900 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-200'
+                    : 'border-slate-900/12 bg-white/70 text-slate-600 hover:text-slate-950 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400 dark:hover:text-white'
+                }`}
+              >
+                <Star className={`h-3 w-3 ${app.featured ? 'fill-current' : ''}`} />
+                Featured
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-slate-500 dark:text-zinc-400">
           {locked ? (
             <span className="inline-flex items-center gap-1.5 font-medium text-red-700 dark:text-amber-300">
@@ -542,6 +755,15 @@ export function AppCard({
             ))
           )}
         </div>
+
+        {!locked && (
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-wide text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300">
+              <ShieldCheck className="h-3 w-3 shrink-0" />
+              Verified Safe · Ad-Free
+            </span>
+          </div>
+        )}
 
         <p className="line-clamp-3 text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
           {app.description}
@@ -576,23 +798,66 @@ export function AppCard({
               <span className="font-mono text-[11px] opacity-75 tabular-nums">{app.size}</span>
             </motion.button>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => onPreview(app)}
-                className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-slate-900/12 bg-slate-900/[0.035] text-xs font-medium text-slate-800 transition-colors hover:bg-slate-900/[0.08] dark:border-white/12 dark:bg-white/[0.035] dark:text-zinc-200 dark:hover:bg-white/[0.09] dark:hover:text-white"
+                className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-full border border-slate-900/12 bg-slate-900/[0.035] px-2 text-[11px] font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-slate-900/[0.08] dark:border-white/12 dark:bg-white/[0.035] dark:text-zinc-200 dark:hover:bg-white/[0.09] dark:hover:text-white"
               >
-                <Eye className="h-3.5 w-3.5" />
-                Preview UI
+                <Eye className="h-3.5 w-3.5 shrink-0" />
+                <span>Preview</span>
               </button>
               <button
                 type="button"
                 onClick={() => onQrShare(app)}
-                className="flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-slate-900/12 bg-slate-900/[0.035] text-xs font-medium text-slate-800 transition-colors hover:bg-slate-900/[0.08] dark:border-white/12 dark:bg-white/[0.035] dark:text-zinc-200 dark:hover:bg-white/[0.09] dark:hover:text-white"
+                className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-full border border-slate-900/12 bg-slate-900/[0.035] px-2 text-[11px] font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-slate-900/[0.08] dark:border-white/12 dark:bg-white/[0.035] dark:text-zinc-200 dark:hover:bg-white/[0.09] dark:hover:text-white"
               >
-                <QrCode className="h-3.5 w-3.5" />
-                QR Share
+                <QrCode className="h-3.5 w-3.5 shrink-0" />
+                <span>QR Share</span>
               </button>
+              <button
+                type="button"
+                onClick={handleCopyStoreLink}
+                className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-full border border-slate-900/12 bg-slate-900/[0.035] px-2 text-[11px] font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-slate-900/[0.08] dark:border-white/12 dark:bg-white/[0.035] dark:text-zinc-200 dark:hover:bg-white/[0.09] dark:hover:text-white"
+              >
+                {copiedLink ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
+              </button>
+            </div>
+
+            <div className="border-t border-slate-900/8 pt-2.5 dark:border-white/[0.06]">
+              <button
+                type="button"
+                onClick={() => setInstallOpen((v) => !v)}
+                aria-expanded={installOpen}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[11px] font-medium text-slate-600 transition-colors hover:text-slate-950 dark:text-zinc-400 dark:hover:text-zinc-200"
+              >
+                <span>How to Install APK</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                    installOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              <AnimatePresence initial={false}>
+                {installOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <p className="mt-2 text-[11px] leading-relaxed text-slate-600 dark:text-zinc-400">
+                      Open the downloaded APK, tap Settings if prompted, allow &ldquo;Install from unknown sources&rdquo; for your browser, then tap Install.
+                    </p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </>
         )}

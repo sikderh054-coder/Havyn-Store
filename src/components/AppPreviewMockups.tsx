@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Shield, Lock, Smartphone, Check, Copy } from 'lucide-react';
 import { AppPreviewSlide, HavynApp } from '../types/havyn';
+import { sanitizeImageUrl } from '../utils/sanitize';
 
 const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 
@@ -535,6 +536,10 @@ export function AppPreviewStage({
 }) {
   const [imgErr, setImgErr] = useState(false);
 
+  useEffect(() => {
+    setImgErr(false);
+  }, [slide.imageUrl]);
+
   if (slide.type === 'calc-core') {
     return <CalcCorePreview />;
   }
@@ -547,18 +552,39 @@ export function AppPreviewStage({
   if (slide.type === 'cipher-workbench') {
     return <CipherWorkbenchPreview />;
   }
+  if (slide.type === 'screenshot-phone' && slide.imageUrl && !imgErr) {
+    const safeUrl = sanitizeImageUrl(slide.imageUrl);
+    if (safeUrl) {
+      return (
+        <PhoneFrame>
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
+            <img
+              src={safeUrl}
+              alt={slide.title}
+              referrerPolicy="no-referrer"
+              onError={() => setImgErr(true)}
+              className="max-h-[420px] w-full object-cover"
+            />
+          </div>
+        </PhoneFrame>
+      );
+    }
+  }
   if (slide.type === 'showcase-image' && slide.imageUrl && !imgErr) {
-    return (
-      <div className="overflow-hidden rounded-2xl border border-white/12 bg-black">
-        <img
-          src={slide.imageUrl}
-          alt={slide.title}
-          referrerPolicy="no-referrer"
-          onError={() => setImgErr(true)}
-          className="aspect-video w-full object-cover"
-        />
-      </div>
-    );
+    const safeUrl = sanitizeImageUrl(slide.imageUrl);
+    if (safeUrl) {
+      return (
+        <div className="overflow-hidden rounded-2xl border border-white/12 bg-black">
+          <img
+            src={safeUrl}
+            alt={slide.title}
+            referrerPolicy="no-referrer"
+            onError={() => setImgErr(true)}
+            className="aspect-video w-full object-cover"
+          />
+        </div>
+      );
+    }
   }
 
   return (

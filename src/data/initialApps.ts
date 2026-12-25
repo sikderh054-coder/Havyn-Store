@@ -1,10 +1,21 @@
-import { HavynApp } from '../types/havyn';
+import { HavynApp, HavynCatalogPayload, StoreNotice } from '../types/havyn';
 import { DEFAULT_CIPHER_APP_SHA256 } from '../utils/crypto';
+import {
+  sanitizeDownloadUrl,
+  sanitizeImageUrl,
+  sanitizeScreenshotList,
+} from '../utils/sanitize';
 
 export const HAVYN_STORAGE_KEY = 'havyn_hub_apps_v2';
+export const HAVYN_NOTICE_KEY = 'havyn_store_notice_v1';
 export const HAVYN_THEME_KEY = 'havyn_theme_mode';
 
 export const STUDIO_EMBLEM_URL = '/src/assets/images/hasib_studio_emblem_1798193768861.jpg';
+
+export const DEFAULT_STORE_NOTICE: StoreNotice = {
+  enabled: false,
+  text: '',
+};
 
 export const INITIAL_APPS: HavynApp[] = [
   {
@@ -18,6 +29,7 @@ export const INITIAL_APPS: HavynApp[] = [
     downloadUrl:
       'https://github.com/sikderh054-coder/Havyn-Calc/releases/download/v1.0/Havyn-Calculator-v1.0.apk',
     visibility: 'public',
+    live: true,
     featured: true,
     iconUrl: '/src/assets/images/havyn_calc_icon_1798193767112.jpg',
     bannerUrl: '/src/assets/images/havyn_calc_showcase_1798193768522.jpg',
@@ -73,6 +85,7 @@ export const INITIAL_APPS: HavynApp[] = [
       'Restricted zero-knowledge Android utility for offline payload hashing, local AES-256 text encryption, key entropy auditing, and ephemeral clipboard sanitization.',
     downloadUrl: '',
     visibility: 'vault',
+    live: true,
     featured: true,
     iconUrl: '/src/assets/images/havyn_cipher_icon_1798193768899.jpg',
     bannerUrl: '/src/assets/images/havyn_cipher_showcase_1798193769370.jpg',
@@ -112,26 +125,65 @@ export const INITIAL_APPS: HavynApp[] = [
   },
 ];
 
+export function sanitizeApp(app: HavynApp): HavynApp {
+  return {
+    ...app,
+    live: app.live !== false,
+    downloadUrl: sanitizeDownloadUrl(app.downloadUrl),
+    iconUrl: app.iconUrl ? sanitizeImageUrl(app.iconUrl) || undefined : undefined,
+    bannerUrl: app.bannerUrl ? sanitizeImageUrl(app.bannerUrl) || undefined : undefined,
+    screenshots: sanitizeScreenshotList(app.screenshots),
+    previewSlides: app.previewSlides?.map((slide) => ({
+      ...slide,
+      imageUrl: slide.imageUrl ? sanitizeImageUrl(slide.imageUrl) || undefined : undefined,
+    })),
+  };
+}
+
+/**
+ * Supports both the new `{ notice, apps }` envelope and legacy plain array `[...]` JSON.
+ */
+export function parseCatalogPayload(raw: unknown): HavynCatalogPayload | null {
+  if (Array.isArray(raw) && raw.length > 0) {
+    return {
+      notice: DEFAULT_STORE_NOTICE,
+      apps: raw.map((item) => sanitizeApp(item as HavynApp)),
+    };
+  }
+  if (raw && typeof raw === 'object' && 'apps' in raw) {
+    const obj = raw as { apps?: unknown; notice?: Partial<StoreNotice> };
+    if (Array.isArray(obj.apps) && obj.apps.length > 0) {
+      return {
+        notice: {
+          enabled: Boolean(obj.notice?.enabled),
+          text: typeof obj.notice?.text === 'string' ? obj.notice.text.trim() : '',
+        },
+        apps: obj.apps.map((item) => sanitizeApp(item as HavynApp)),
+      };
+    }
+  }
+  return null;
+}
+
 export function loadStoredApps(): HavynApp[] {
   try {
     const raw = window.localStorage.getItem(HAVYN_STORAGE_KEY);
     if (!raw) {
-      // Check legacy key for migration if user added apps earlier
       const legacy = window.localStorage.getItem('havyn_hub_apps_v1');
       if (legacy) {
         const parsedLegacy = JSON.parse(legacy);
         if (Array.isArray(parsedLegacy) && parsedLegacy.length > 0) {
           return parsedLegacy.map((item: HavynApp) => {
             if (item.id === 'havyn-cipher-tool' && !item.passwordHash) {
-              return {
+              return sanitizeApp({
                 ...INITIAL_APPS[1],
                 ...item,
                 downloadUrl: '',
                 passwordHash: INITIAL_APPS[1].passwordHash,
                 encryptedDownloadUrl: INITIAL_APPS[1].encryptedDownloadUrl,
-              };
+              });
             }
-            return item;
+            return sanitizeApp(item);
           });
         }
       }
@@ -141,7 +193,7 @@ export function loadStoredApps(): HavynApp[] {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return INITIAL_APPS;
     }
-    return parsed;
+    return parsed.map((item) => sanitizeApp(item as HavynApp));
   } catch {
     return INITIAL_APPS;
   }
@@ -155,9 +207,32 @@ export function saveStoredApps(apps: HavynApp[]): void {
   }
 }
 
+export function loadStoredNotice(): StoreNotice {
+  try {
+    const raw = window.localStorage.getItem(HAVYN_NOTICE_KEY);
+    if (!raw) return DEFAULT_STORE_NOTICE;
+    const parsed = JSON.parse(raw) as Partial<StoreNotice>;
+    return {
+      enabled: Boolean(parsed.enabled),
+      text: typeof parsed.text === 'string' ? parsed.text : '',
+    };
+  } catch {
+    return DEFAULT_STORE_NOTICE;
+  }
+}
+
+export function saveStoredNotice(notice: StoreNotice): void {
+  try {
+    window.localStorage.setItem(HAVYN_NOTICE_KEY, JSON.stringify(notice));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function resetStoredApps(): HavynApp[] {
   try {
     window.localStorage.removeItem(HAVYN_STORAGE_KEY);
+    window.localStorage.removeItem(HAVYN_NOTICE_KEY);
   } catch {
     // Ignore storage errors.
   }

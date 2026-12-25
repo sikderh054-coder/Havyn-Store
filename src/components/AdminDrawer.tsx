@@ -1,13 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Copy, Check, Plus, Save, RotateCcw, Lock, Eye, EyeOff } from 'lucide-react';
-import { AppCategory, AppVisibility, HavynApp } from '../types/havyn';
+import {
+  X,
+  Copy,
+  Check,
+  Plus,
+  Save,
+  RotateCcw,
+  Lock,
+  Eye,
+  EyeOff,
+  ImagePlus,
+  Star,
+  Loader2,
+} from 'lucide-react';
+import { AppCategory, AppVisibility, HavynApp, StoreNotice } from '../types/havyn';
+import { DEFAULT_STORE_NOTICE } from '../data/initialApps';
 import { encryptUrlAesGcm, sha256Hex } from '../utils/crypto';
+import {
+  fileToSafeBase64Image,
+  sanitizeDownloadUrl,
+  sanitizeScreenshotList,
+} from '../utils/sanitize';
 
 interface AdminDrawerProps {
   open: boolean;
   editingApp: HavynApp | null;
   allApps: HavynApp[];
+  notice?: StoreNotice;
   onClose: () => void;
   onSaveApp: (app: HavynApp, isEdit: boolean) => void;
   onResetDefaults: () => void;
@@ -20,6 +40,7 @@ export function AdminDrawer({
   open,
   editingApp,
   allApps,
+  notice,
   onClose,
   onSaveApp,
   onResetDefaults,
@@ -32,11 +53,17 @@ export function AdminDrawer({
   const [description, setDescription] = useState('');
   const [downloadUrl, setDownloadUrl] = useState('');
   const [visibility, setVisibility] = useState<AppVisibility>('public');
+  const [isLive, setIsLive] = useState(true);
+  const [isFeatured, setIsFeatured] = useState(false);
   const [appPassword, setAppPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [highlightsRaw, setHighlightsRaw] = useState('');
+  const [screenshotUrlsRaw, setScreenshotUrlsRaw] = useState('');
+  const [uploadedScreenshots, setUploadedScreenshots] = useState<string[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -48,8 +75,13 @@ export function AdminDrawer({
       setDescription(editingApp.description);
       setDownloadUrl(editingApp.downloadUrl);
       setVisibility(editingApp.visibility);
+      setIsLive(editingApp.live !== false);
+      setIsFeatured(Boolean(editingApp.featured));
       setAppPassword('');
       setHighlightsRaw((editingApp.highlights || []).join(', '));
+      const existingShots = sanitizeScreenshotList(editingApp.screenshots);
+      setUploadedScreenshots(existingShots.filter((s) => s.startsWith('data:image/')));
+      setScreenshotUrlsRaw(existingShots.filter((s) => !s.startsWith('data:image/')).join(', '));
     } else {
       setName('');
       setVersion('v1.0');
@@ -58,9 +90,14 @@ export function AdminDrawer({
       setDescription('');
       setDownloadUrl('');
       setVisibility('public');
+      setIsLive(true);
+      setIsFeatured(false);
       setAppPassword('');
       setHighlightsRaw('Native APK, Offline Ready, 100% Ad-Free');
+      setScreenshotUrlsRaw('');
+      setUploadedScreenshots([]);
     }
+    setUploadingImages(false);
     setShowPassword(false);
     setCopiedJson(false);
     setSaving(false);
@@ -75,6 +112,26 @@ export function AdminDrawer({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingImages(true);
+    try {
+      const added: string[] = [];
+      for (const file of files) {
+        const encoded = await fileToSafeBase64Image(file, 900);
+        added.push(encoded);
+      }
+      setUploadedScreenshots((prev) => [...prev, ...added]);
+      onNotify(`Added ${added.length} screenshot${added.length === 1 ? '' : 's'}.`);
+    } catch {
+      onNotify('Only PNG, JPG, WebP, or GIF images are supported.');
+    } finally {
+      setUploadingImages(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !description.trim()) {
@@ -87,6 +144,13 @@ export function AdminDrawer({
 
     if (isHidden && !trimmedPassword && !editingApp?.passwordHash) {
       onNotify('Set an individual password to protect this hidden app.');
+      return;
+    }
+
+    const rawInputUrl = downloadUrl.trim();
+    const sanitizedUrl = rawInputUrl ? sanitizeDownloadUrl(rawInputUrl) : '';
+    if (rawInputUrl && !sanitizedUrl) {
+      onNotify('APK download URL must be a valid https:// link.');
       return;
     }
 
@@ -104,24 +168,29 @@ export function AdminDrawer({
         .map((s) => s.trim())
         .filter(Boolean);
 
+      const urlEntries = screenshotUrlsRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const screenshots = sanitizeScreenshotList([...urlEntries, ...uploadedScreenshots]);
+
       const normalizedVersion = version.trim() || 'v1.0';
-      const rawUrl = downloadUrl.trim();
 
       let passwordHash = editingApp?.passwordHash;
       let encryptedDownloadUrl = editingApp?.encryptedDownloadUrl;
-      let finalDownloadUrl = rawUrl || `#download-${cleanId}`;
+      let finalDownloadUrl = sanitizedUrl;
 
       if (isHidden && trimmedPassword) {
         passwordHash = await sha256Hex(trimmedPassword);
-        if (rawUrl) {
-          encryptedDownloadUrl = await encryptUrlAesGcm(rawUrl, trimmedPassword);
+        if (sanitizedUrl) {
+          encryptedDownloadUrl = await encryptUrlAesGcm(sanitizedUrl, trimmedPassword);
           // Do not store plaintext APK URL for encrypted hidden apps
           finalDownloadUrl = '';
         } else {
           encryptedDownloadUrl = undefined;
           finalDownloadUrl = '';
         }
-      } else if (isHidden && !trimmedPassword && editingApp?.encryptedDownloadUrl && !rawUrl) {
+      } else if (isHidden && !trimmedPassword && editingApp?.encryptedDownloadUrl && !sanitizedUrl) {
         // Preserve existing encrypted payload when editing metadata only
         finalDownloadUrl = '';
       } else if (!isHidden) {
@@ -138,9 +207,11 @@ export function AdminDrawer({
         description: description.trim(),
         downloadUrl: finalDownloadUrl,
         visibility,
-        featured: editingApp?.featured ?? false,
+        live: isLive,
+        featured: isFeatured,
         iconUrl: editingApp?.iconUrl,
         bannerUrl: editingApp?.bannerUrl,
+        screenshots: screenshots.length > 0 ? screenshots : undefined,
         specs: isHidden
           ? [normalizedVersion, 'Locked Build', size.trim() || 'APK', 'AES-GCM']
           : [normalizedVersion, 'Native APK', 'Offline Ready', '100% Ad-Free'],
@@ -166,7 +237,11 @@ export function AdminDrawer({
 
   const handleCopyJson = async () => {
     try {
-      const json = JSON.stringify(allApps, null, 2);
+      const payload = {
+        notice: notice || DEFAULT_STORE_NOTICE,
+        apps: allApps,
+      };
+      const json = JSON.stringify(payload, null, 2);
       await navigator.clipboard.writeText(json);
       setCopiedJson(true);
       onNotify('Config JSON copied to clipboard.');
@@ -370,6 +445,43 @@ export function AdminDrawer({
                 </div>
               )}
 
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isLive}
+                  onClick={() => setIsLive((prev) => !prev)}
+                  className={`flex h-10 cursor-pointer items-center justify-between rounded-xl border px-3 text-xs font-medium transition-colors ${
+                    isLive
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200'
+                      : 'border-slate-900/12 bg-slate-900/[0.04] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                  }`}
+                >
+                  <span>{isLive ? 'Live' : 'Hidden'}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${
+                      isLive ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-slate-400 dark:bg-zinc-500'
+                    }`}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isFeatured}
+                  onClick={() => setIsFeatured((prev) => !prev)}
+                  className={`flex h-10 cursor-pointer items-center justify-between rounded-xl border px-3 text-xs font-medium transition-colors ${
+                    isFeatured
+                      ? 'border-amber-500/40 bg-amber-500/12 text-amber-900 dark:border-amber-400/35 dark:bg-amber-400/12 dark:text-amber-200'
+                      : 'border-slate-900/12 bg-slate-900/[0.04] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                  }`}
+                >
+                  <span>Featured</span>
+                  <Star className={`h-3.5 w-3.5 ${isFeatured ? 'fill-current' : ''}`} />
+                </button>
+              </div>
+
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300">
                   Key Highlights{' '}
@@ -382,6 +494,70 @@ export function AdminDrawer({
                   placeholder="Offline Ready, Dark Glass UI, Zero Ads"
                   className={`${inputClass} text-xs`}
                 />
+              </div>
+
+              {/* Optional Custom Preview Screenshots */}
+              <div className="space-y-2 rounded-2xl border border-slate-900/10 bg-slate-900/[0.025] p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                    Preview Screenshots{' '}
+                    <span className="text-slate-400 dark:text-zinc-500">(optional)</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={uploadingImages}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-slate-900/14 bg-white/80 px-2.5 text-[11px] font-medium text-slate-800 transition-colors hover:bg-white disabled:opacity-60 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.12]"
+                  >
+                    {uploadingImages ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3 w-3" />
+                    )}
+                    {uploadingImages ? 'Adding...' : 'Upload'}
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={screenshotUrlsRaw}
+                  onChange={(e) => setScreenshotUrlsRaw(e.target.value)}
+                  placeholder="https://.../screen1.jpg, https://.../screen2.jpg"
+                  className={`${inputClass} font-mono text-[11px]`}
+                />
+                {uploadedScreenshots.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {uploadedScreenshots.map((src, idx) => (
+                      <div
+                        key={`shot-up-${idx}`}
+                        className="relative h-18 w-12 overflow-hidden rounded-lg border border-slate-900/12 bg-black dark:border-white/15"
+                      >
+                        <img
+                          src={src}
+                          alt={`Uploaded screenshot ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUploadedScreenshots((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label={`Remove screenshot ${idx + 1}`}
+                          className="absolute right-0.5 top-0.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="pt-2">

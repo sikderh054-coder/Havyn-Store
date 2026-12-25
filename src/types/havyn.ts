@@ -12,6 +12,7 @@ export type AppPreviewType =
   | 'calc-age'
   | 'cipher-workbench'
   | 'showcase-image'
+  | 'screenshot-phone'
   | 'spec-overview';
 
 export interface AppPreviewSlide {
@@ -20,6 +21,11 @@ export interface AppPreviewSlide {
   caption: string;
   type: AppPreviewType;
   imageUrl?: string;
+}
+
+export interface StoreNotice {
+  enabled: boolean;
+  text: string;
 }
 
 export interface HavynApp {
@@ -31,9 +37,13 @@ export interface HavynApp {
   description: string;
   downloadUrl: string;
   visibility: AppVisibility;
+  /** When false, app is temporarily hidden from public visitors without deleting it */
+  live?: boolean;
   featured?: boolean;
   iconUrl?: string;
   bannerUrl?: string;
+  /** Optional custom screenshots displayed inside the Preview modal phone frame */
+  screenshots?: string[];
   specs: string[];
   highlights?: string[];
   previewSlides?: AppPreviewSlide[];
@@ -44,6 +54,11 @@ export interface HavynApp {
   passwordHash?: string;
   /** AES-GCM encrypted APK download URL (decrypted client-side upon password unlock) */
   encryptedDownloadUrl?: EncryptedPayload;
+}
+
+export interface HavynCatalogPayload {
+  notice: StoreNotice;
+  apps: HavynApp[];
 }
 
 export type FilterCategory = 'All' | AppCategory;

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
 import { X, Copy, Check, Download } from 'lucide-react';
 import { HavynApp } from '../types/havyn';
+import { sanitizeDownloadUrl } from '../utils/sanitize';
 
 interface QrShareModalProps {
   app: HavynApp | null;
@@ -24,11 +25,9 @@ export function QrShareModal({ app, resolvedUrl, onClose, onDownload }: QrShareM
     return () => window.removeEventListener('keydown', onKey);
   }, [app, onClose]);
 
-  const targetUrl = resolvedUrl || app?.downloadUrl || '';
+  const targetUrl = sanitizeDownloadUrl(resolvedUrl || app?.downloadUrl || '');
   const qrValue = app
-    ? targetUrl && /^https?:\/\//i.test(targetUrl)
-      ? targetUrl
-      : `${window.location.origin}/?app=${encodeURIComponent(app.id)}`
+    ? targetUrl || `${window.location.origin}/?app=${encodeURIComponent(app.id)}`
     : '';
 
   const handleCopy = async () => {

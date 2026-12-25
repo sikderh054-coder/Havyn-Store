@@ -70,7 +70,8 @@ function encodeUtf8ToBase64(text: string): string {
 
 export async function publishAppsToGithub(
   config: GithubSyncConfig,
-  apps: HavynApp[]
+  apps: HavynApp[],
+  notice?: { enabled: boolean; text: string }
 ): Promise<{ commitUrl?: string }> {
   const owner = config.owner.trim();
   const repo = config.repo.trim();
@@ -126,7 +127,14 @@ export async function publishAppsToGithub(
   }
 
   // Step 2: Commit updated public/apps.json via PUT
-  const formattedJson = `${JSON.stringify(apps, null, 2)}\n`;
+  const catalogEnvelope = {
+    notice: {
+      enabled: Boolean(notice?.enabled),
+      text: (notice?.text || '').trim(),
+    },
+    apps,
+  };
+  const formattedJson = `${JSON.stringify(catalogEnvelope, null, 2)}\n`;
   const payload: Record<string, unknown> = {
     message: `chore: publish Havyn Store catalog (${new Date().toISOString().slice(0, 19)}Z)`,
     content: encodeUtf8ToBase64(formattedJson),

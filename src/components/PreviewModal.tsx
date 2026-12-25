@@ -1,30 +1,54 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { AppPreviewSlide, HavynApp } from '../types/havyn';
+import { sanitizeScreenshotList } from '../utils/sanitize';
 import { AppPreviewStage } from './AppPreviewMockups';
 
 interface PreviewModalProps {
   app: HavynApp | null;
+  switchableApps?: HavynApp[];
+  onSelectApp?: (app: HavynApp) => void;
   onClose: () => void;
   onDownload: (app: HavynApp) => void;
 }
 
-export function PreviewModal({ app, onClose, onDownload }: PreviewModalProps) {
+export function PreviewModal({
+  app,
+  switchableApps = [],
+  onSelectApp,
+  onClose,
+  onDownload,
+}: PreviewModalProps) {
   const [index, setIndex] = useState(0);
 
-  const slides: AppPreviewSlide[] = app?.previewSlides?.length
-    ? app.previewSlides
-    : app
-      ? [
-          {
-            id: `${app.id}-overview`,
-            title: `${app.name} Interface Overview`,
-            caption: app.description,
-            type: 'spec-overview',
-          },
-        ]
-      : [];
+  const slides: AppPreviewSlide[] = useMemo(() => {
+    if (!app) return [];
+    const safeScreenshots = sanitizeScreenshotList(app.screenshots);
+    if (safeScreenshots.length > 0) {
+      return safeScreenshots.map((url, idx) => ({
+        id: `${app.id}-shot-${idx}`,
+        title: `${app.name} — Screenshot ${idx + 1}`,
+        caption:
+          idx === 0
+            ? app.description
+            : `Preview ${idx + 1} of ${safeScreenshots.length} · ${app.version}`,
+        type: 'screenshot-phone',
+        imageUrl: url,
+      }));
+    }
+    if (app.previewSlides?.length) {
+      return app.previewSlides;
+    }
+    return [
+      {
+        id: `${app.id}-overview`,
+        title: `${app.name} Interface Overview`,
+        caption: app.description,
+        type: 'spec-overview',
+      },
+    ];
+  }, [app]);
 
   useEffect(() => {
     setIndex(0);
@@ -47,6 +71,7 @@ export function PreviewModal({ app, onClose, onDownload }: PreviewModalProps) {
 
   const activeSlide = slides[index] || slides[0];
   const isVault = app?.visibility === 'vault';
+  const showSwitcher = switchableApps.length > 1 && Boolean(onSelectApp);
 
   return (
     <AnimatePresence>
@@ -95,6 +120,29 @@ export function PreviewModal({ app, onClose, onDownload }: PreviewModalProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {/* Compact App Switcher Pill Bar when multiple live apps exist */}
+            {showSwitcher && (
+              <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-900/6 px-5 py-2.5 dark:border-white/[0.06] sm:px-6">
+                {switchableApps.map((candidate) => {
+                  const isActive = candidate.id === app.id;
+                  return (
+                    <button
+                      key={candidate.id}
+                      type="button"
+                      onClick={() => onSelectApp?.(candidate)}
+                      className={`h-8 cursor-pointer rounded-full px-3.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                        isActive
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-[#030305]'
+                          : 'border border-slate-900/10 bg-slate-900/[0.03] text-slate-600 hover:text-slate-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:text-white'
+                      }`}
+                    >
+                      {candidate.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Stage */}
             <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-8">

@@ -13,16 +13,24 @@ import {
   ArrowLeft,
   CloudUpload,
   Loader2,
+  Megaphone,
+  Sparkles,
 } from 'lucide-react';
-import { AppViewMode, FilterCategory, HavynApp } from './types/havyn';
+import { AppViewMode, FilterCategory, HavynApp, StoreNotice } from './types/havyn';
 import {
+  DEFAULT_STORE_NOTICE,
   loadStoredApps,
+  loadStoredNotice,
   loadStoredTheme,
+  parseCatalogPayload,
   resetStoredApps,
+  sanitizeApp,
   saveStoredApps,
+  saveStoredNotice,
   saveStoredTheme,
 } from './data/initialApps';
 import { MASTER_ADMIN_SHA256, decryptUrlAesGcm } from './utils/crypto';
+import { sanitizeDownloadUrl } from './utils/sanitize';
 import {
   GithubSyncConfig,
   loadGithubSyncConfig,
@@ -43,6 +51,7 @@ const FILTER_CATEGORIES: FilterCategory[] = ['All', 'Utilities', 'Tools', 'Secur
 
 export default function App() {
   const [apps, setApps] = useState<HavynApp[]>(() => loadStoredApps());
+  const [notice, setNotice] = useState<StoreNotice>(() => loadStoredNotice());
   const [theme, setTheme] = useState<'dark' | 'light'>(() => loadStoredTheme());
   const [viewMode, setViewMode] = useState<AppViewMode>('store');
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
@@ -105,8 +114,11 @@ export default function App() {
         const res = await fetch(`./apps.json?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
         const data = (await res.json()) as unknown;
-        if (active && Array.isArray(data) && data.length > 0) {
-          setApps(data as HavynApp[]);
+        if (!active) return;
+        const parsed = parseCatalogPayload(data);
+        if (parsed && parsed.apps.length > 0) {
+          setApps(parsed.apps);
+          setNotice(parsed.notice);
         }
       } catch {
         // Offline or unreachable: keep bundled/localStorage fallback apps
@@ -118,10 +130,14 @@ export default function App() {
     };
   }, []);
 
-  // Persist apps to localStorage
+  // Persist apps & store notice to localStorage
   useEffect(() => {
     saveStoredApps(apps);
   }, [apps]);
+
+  useEffect(() => {
+    saveStoredNotice(notice);
+  }, [notice]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -130,6 +146,62 @@ export default function App() {
       if (toastHideTimerRef.current) window.clearTimeout(toastHideTimerRef.current);
     };
   }, []);
+
+  // 15-minute inactivity auto-lock for Master Admin Panel
+  useEffect(() => {
+    if (!adminAuthenticated) return;
+    const IDLE_LIMIT_MS = 15 * 60 * 1000;
+    let idleTimer = window.setTimeout(() => {
+      setAdminAuthenticated(false);
+      setAdminDrawerOpen(false);
+      setEditingApp(null);
+      setViewMode((prev) => (prev === 'admin' ? 'store' : prev));
+      setSelectedCategory('All');
+      setSearchQuery('');
+      setToast({
+        id: Date.now(),
+        title: 'Admin auto-locked',
+        subtitle: 'Session closed after 15 minutes of inactivity.',
+        kind: 'info',
+      });
+      if (toastHideTimerRef.current) window.clearTimeout(toastHideTimerRef.current);
+      toastHideTimerRef.current = window.setTimeout(() => setToast(null), 4000);
+    }, IDLE_LIMIT_MS);
+
+    const resetIdleTimer = () => {
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        setAdminAuthenticated(false);
+        setAdminDrawerOpen(false);
+        setEditingApp(null);
+        setViewMode((prev) => (prev === 'admin' ? 'store' : prev));
+        setSelectedCategory('All');
+        setSearchQuery('');
+        setToast({
+          id: Date.now(),
+          title: 'Admin auto-locked',
+          subtitle: 'Session closed after 15 minutes of inactivity.',
+          kind: 'info',
+        });
+        if (toastHideTimerRef.current) window.clearTimeout(toastHideTimerRef.current);
+        toastHideTimerRef.current = window.setTimeout(() => setToast(null), 4000);
+      }, IDLE_LIMIT_MS);
+    };
+
+    const events: (keyof WindowEventMap)[] = [
+      'pointerdown',
+      'keydown',
+      'scroll',
+      'touchstart',
+      'mousemove',
+    ];
+    events.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+
+    return () => {
+      window.clearTimeout(idleTimer);
+      events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
+    };
+  }, [adminAuthenticated]);
 
   const showNotice = (title: string, subtitle?: string, kind: 'success' | 'info' = 'info') => {
     if (downloadTimerRef.current) {
@@ -150,59 +222,66 @@ export default function App() {
   const handleDownloadApk = (app: HavynApp) => {
     if (downloadTimerRef.current) {
       window.clearInterval(downloadTimerRef.current);
+      downloadTimerRef.current = null;
     }
     if (toastHideTimerRef.current) {
       window.clearTimeout(toastHideTimerRef.current);
     }
 
     const fileName = `${app.name.toLowerCase().replace(/\s+/g, '-')}-${app.version}.apk`;
-    const toastId = Date.now();
-    let progress = 8;
+    const resolvedUrl = sanitizeDownloadUrl(getResolvedDownloadUrl(app));
+    const hasRealUrl = Boolean(resolvedUrl);
 
-    setToast({
-      id: toastId,
-      title: `Preparing ${app.name}`,
-      subtitle: `${fileName} · ${app.size}`,
-      progress,
-      kind: 'download',
-    });
+    // Trigger real APK download immediately on the very first click
+    if (hasRealUrl) {
+      const anchor = document.createElement('a');
+      anchor.href = resolvedUrl;
+      anchor.setAttribute('download', fileName);
+      anchor.rel = 'noopener noreferrer';
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
 
-    downloadTimerRef.current = window.setInterval(() => {
-      progress = Math.min(100, progress + Math.floor(Math.random() * 20) + 14);
-      if (progress >= 100) {
-        if (downloadTimerRef.current) {
-          window.clearInterval(downloadTimerRef.current);
-          downloadTimerRef.current = null;
-        }
-        const resolvedUrl = getResolvedDownloadUrl(app);
-        const hasExternalUrl = Boolean(resolvedUrl) && /^https?:\/\//i.test(resolvedUrl);
-        setToast({
-          id: toastId,
-          title: `Ready: ${app.name} (${app.version})`,
-          subtitle: `${fileName} · Signed package verified`,
-          progress: 100,
-          kind: 'success',
-          actionUrl: hasExternalUrl ? resolvedUrl : undefined,
-          actionLabel: hasExternalUrl ? 'Open APK Link' : undefined,
-        });
-        toastHideTimerRef.current = window.setTimeout(() => setToast(null), 5000);
-      } else {
-        setToast({
-          id: toastId,
-          title: `Downloading ${app.name}`,
-          subtitle: `${fileName} · ${app.size}`,
-          progress,
-          kind: 'download',
-        });
-      }
-    }, 180);
+      setToast({
+        id: Date.now(),
+        title: `Download started: ${app.name}`,
+        subtitle: `${fileName} · ${app.size}`,
+        kind: 'success',
+      });
+      toastHideTimerRef.current = window.setTimeout(() => setToast(null), 3500);
+    } else {
+      setToast({
+        id: Date.now(),
+        title: `No direct APK URL for ${app.name}`,
+        subtitle: 'Add a valid download link in Master Admin.',
+        kind: 'info',
+      });
+      toastHideTimerRef.current = window.setTimeout(() => setToast(null), 3500);
+    }
   };
 
-  const publicApps = useMemo(() => apps.filter((a) => a.visibility === 'public'), [apps]);
-  const hiddenApps = useMemo(() => apps.filter((a) => a.visibility === 'vault'), [apps]);
+  const allPublicApps = useMemo(() => apps.filter((a) => a.visibility === 'public'), [apps]);
+  const allHiddenApps = useMemo(() => apps.filter((a) => a.visibility === 'vault'), [apps]);
+
+  const sortFeaturedFirst = (list: HavynApp[]) =>
+    [...list].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+
+  const publicApps = useMemo(
+    () => sortFeaturedFirst(allPublicApps.filter((a) => a.live !== false)),
+    [allPublicApps]
+  );
+  const hiddenApps = useMemo(
+    () => sortFeaturedFirst(allHiddenApps.filter((a) => a.live !== false)),
+    [allHiddenApps]
+  );
 
   const activeCatalogApps =
-    viewMode === 'hidden' ? hiddenApps : viewMode === 'admin' ? hiddenApps : publicApps;
+    viewMode === 'hidden'
+      ? hiddenApps
+      : viewMode === 'admin'
+        ? sortFeaturedFirst(allHiddenApps)
+        : publicApps;
 
   const filteredApps = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -230,6 +309,8 @@ export default function App() {
     if (!featuredApp) return [];
     return filteredApps.filter((a) => a.id !== featuredApp.id);
   }, [filteredApps, featuredApp]);
+
+  const adminPublicApps = useMemo(() => sortFeaturedFirst(allPublicApps), [allPublicApps]);
 
   const isAppLocked = (app: HavynApp): boolean => {
     if (adminAuthenticated && viewMode === 'admin') return false;
@@ -301,12 +382,18 @@ export default function App() {
     );
   };
 
-  const handleSaveApp = (nextApp: HavynApp, isEdit: boolean) => {
+  const handleSaveApp = (rawNextApp: HavynApp, isEdit: boolean) => {
+    const nextApp = sanitizeApp(rawNextApp);
     setApps((prev) => {
-      if (isEdit) {
-        return prev.map((item) => (item.id === nextApp.id ? nextApp : item));
-      }
-      return [nextApp, ...prev];
+      const updated = isEdit
+        ? prev.map((item) => (item.id === nextApp.id ? nextApp : item))
+        : [nextApp, ...prev];
+      if (!nextApp.featured) return updated;
+      return updated.map((item) =>
+        item.visibility === nextApp.visibility && item.id !== nextApp.id
+          ? { ...item, featured: false }
+          : item
+      );
     });
     // If edited password/encryption, clear any stale cached unlocked URL
     setUnlockedUrls((prev) => {
@@ -341,16 +428,53 @@ export default function App() {
     );
   };
 
+  const handleToggleLive = (app: HavynApp) => {
+    const nextLive = app.live === false;
+    setApps((prev) =>
+      prev.map((item) => (item.id === app.id ? { ...item, live: nextLive } : item))
+    );
+    showNotice(
+      nextLive ? `${app.name} is now Live` : `${app.name} is now Hidden`,
+      nextLive
+        ? 'Visible to visitors after publishing live.'
+        : 'Temporarily hidden from visitors without deleting.',
+      'info'
+    );
+  };
+
+  const handleToggleFeatured = (app: HavynApp) => {
+    const nextFeatured = !app.featured;
+    setApps((prev) =>
+      prev.map((item) => {
+        if (item.id === app.id) {
+          return { ...item, featured: nextFeatured };
+        }
+        if (nextFeatured && item.visibility === app.visibility) {
+          return { ...item, featured: false };
+        }
+        return item;
+      })
+    );
+    showNotice(
+      nextFeatured ? `Featured ${app.name}` : `Removed featured badge`,
+      nextFeatured
+        ? 'Will display at the top of the catalog.'
+        : `${app.name} reverted to standard order.`,
+      'success'
+    );
+  };
+
   const handleResetDefaults = () => {
     const restored = resetStoredApps();
     setApps(restored);
+    setNotice(DEFAULT_STORE_NOTICE);
     setUnlockedUrls({});
     showNotice('Catalog reset', 'Restored pre-loaded Havyn defaults.', 'info');
   };
 
   const handleCopyConfigQuick = async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(apps, null, 2));
+      await navigator.clipboard.writeText(JSON.stringify({ notice, apps }, null, 2));
       setCopiedConfigHeader(true);
       showNotice('Config JSON copied', 'Ready to paste into public/apps.json.', 'success');
       setTimeout(() => setCopiedConfigHeader(false), 1800);
@@ -371,7 +495,7 @@ export default function App() {
 
     setSyncStatus({ kind: 'syncing', message: 'Syncing...' });
     try {
-      const result = await publishAppsToGithub(githubConfig, apps);
+      const result = await publishAppsToGithub(githubConfig, apps, notice);
       setSyncStatus({
         kind: 'success',
         message: 'Published Live! Changes appear for all visitors within 30 seconds',
@@ -496,6 +620,53 @@ export default function App() {
                       </div>
                     </div>
 
+                    <div className="mb-4 rounded-2xl border border-red-500/20 bg-white/65 p-4 backdrop-blur-xl dark:border-amber-400/20 dark:bg-[#111115]/75">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-2">
+                          <Megaphone className="h-4 w-4 text-red-700 dark:text-amber-300" />
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                            Store Notice Banner
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+                            (Zero layout shift when off)
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={notice.enabled}
+                          onClick={() =>
+                            setNotice((prev) => ({ ...prev, enabled: !prev.enabled }))
+                          }
+                          className={`inline-flex h-7 w-fit cursor-pointer items-center gap-2 rounded-full border px-3 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                            notice.enabled
+                              ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                              : 'border-slate-900/12 bg-slate-900/[0.04] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              notice.enabled
+                                ? 'bg-emerald-500 dark:bg-emerald-400'
+                                : 'bg-slate-400 dark:bg-zinc-500'
+                            }`}
+                          />
+                          {notice.enabled ? 'Enabled' : 'Disabled'}
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={140}
+                        value={notice.text}
+                        onChange={(e) =>
+                          setNotice((prev) => ({ ...prev, text: e.target.value }))
+                        }
+                        placeholder="Short announcement shown above the search bar..."
+                        className="mt-3 h-10 w-full rounded-xl border border-slate-900/12 bg-white/80 px-3.5 text-xs text-slate-950 placeholder:text-slate-400 outline-none focus:border-red-500/50 dark:border-white/12 dark:bg-black/45 dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-amber-300/55"
+                      />
+                    </div>
+
                     <GithubSyncPanel
                       config={githubConfig}
                       expanded={syncExpanded}
@@ -559,6 +730,21 @@ export default function App() {
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {/* Optional Live Notice Pill (renders nothing when disabled or empty) */}
+              {viewMode === 'store' && notice.enabled && notice.text.trim().length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mb-3.5 flex w-fit max-w-full items-center gap-2 rounded-full border border-slate-900/10 bg-white/70 px-3.5 py-1.5 text-xs text-slate-800 backdrop-blur-xl dark:border-white/12 dark:bg-white/[0.045] dark:text-zinc-200"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-300"
+                  />
+                  <span className="truncate">{notice.text.trim()}</span>
+                </motion.div>
+              )}
 
               {/* Search & Interactive Category Filters (including Games) */}
               <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -653,11 +839,16 @@ export default function App() {
                       onPreview={setPreviewApp}
                       onQrShare={setQrApp}
                       onDownload={handleDownloadApk}
+                      onCopyLink={(a) =>
+                        showNotice('Link Copied!', `Ready to share ${a.name}.`, 'success')
+                      }
                       onEdit={(a) => {
                         setEditingApp(a);
                         setAdminDrawerOpen(true);
                       }}
                       onToggleVisibility={handleToggleVisibility}
+                      onToggleLive={handleToggleLive}
+                      onToggleFeatured={handleToggleFeatured}
                       onDelete={handleDeleteApp}
                     />
 
@@ -674,11 +865,16 @@ export default function App() {
                             onPreview={setPreviewApp}
                             onQrShare={setQrApp}
                             onDownload={handleDownloadApk}
+                            onCopyLink={(a) =>
+                              showNotice('Link Copied!', `Ready to share ${a.name}.`, 'success')
+                            }
                             onEdit={(a) => {
                               setEditingApp(a);
                               setAdminDrawerOpen(true);
                             }}
                             onToggleVisibility={handleToggleVisibility}
+                            onToggleLive={handleToggleLive}
+                            onToggleFeatured={handleToggleFeatured}
                             onDelete={handleDeleteApp}
                           />
                         ))}
@@ -687,21 +883,24 @@ export default function App() {
                   </div>
                 ) : (
                   <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
                     className={`rounded-3xl px-6 py-14 text-center ${
                       isVaultAccent ? 'havyn-glass-vault' : 'havyn-glass'
                     }`}
                   >
-                    <p className="text-sm font-medium text-slate-900 dark:text-zinc-200">
-                      {selectedCategory === 'Games'
-                        ? 'No games published yet in this section.'
-                        : 'No releases match your current filter.'}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                      {selectedCategory === 'Games'
-                        ? 'Upcoming Havyn game releases will appear here.'
-                        : 'Try clearing your search query or switching to All categories.'}
+                    <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-900/10 bg-white/70 text-slate-700 dark:border-white/12 dark:bg-white/[0.05] dark:text-zinc-200">
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <h3 className="text-base font-semibold tracking-tight text-slate-950 dark:text-white">
+                      {searchQuery.trim()
+                        ? 'No matching releases'
+                        : 'More Releases Coming Soon'}
+                    </h3>
+                    <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                      {searchQuery.trim()
+                        ? 'Try a different keyword or switch back to all categories.'
+                        : `New ${selectedCategory === 'All' ? 'Havyn' : selectedCategory} builds are currently in development. Check back shortly.`}
                     </p>
                     <button
                       type="button"
@@ -709,29 +908,29 @@ export default function App() {
                         setSearchQuery('');
                         setSelectedCategory('All');
                       }}
-                      className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-full border border-slate-900/15 bg-white/80 px-4 text-xs font-medium text-slate-900 hover:bg-white dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.12]"
+                      className="mt-5 inline-flex h-9 cursor-pointer items-center rounded-full border border-slate-900/15 bg-white/80 px-4 text-xs font-medium text-slate-900 transition-colors hover:bg-white dark:border-white/15 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/[0.12]"
                     >
-                      Reset Filters
+                      View All Apps
                     </button>
                   </motion.div>
                 )}
               </AnimatePresence>
 
               {/* Inside Master Admin: Manage Public Store Apps too */}
-              {viewMode === 'admin' && publicApps.length > 0 && (
+              {viewMode === 'admin' && adminPublicApps.length > 0 && (
                 <div className="mt-12 space-y-4">
                   <div className="flex items-center justify-between border-t border-slate-900/10 pt-8 dark:border-white/10">
                     <div>
                       <h2 className="text-base font-semibold text-slate-950 dark:text-white">
-                        Public Store Apps ({publicApps.length})
+                        Public Store Apps ({adminPublicApps.length})
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        Edit, lock into Hidden Apps, or update APK URLs for live public releases.
+                        Toggle Live/Hidden status, set Featured Release, lock into Hidden Apps, or edit APK URLs.
                       </p>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                    {publicApps.map((app) => (
+                    {adminPublicApps.map((app) => (
                       <AppCard
                         key={`admin-pub-${app.id}`}
                         app={app}
@@ -739,11 +938,16 @@ export default function App() {
                         onPreview={setPreviewApp}
                         onQrShare={setQrApp}
                         onDownload={handleDownloadApk}
+                        onCopyLink={(a) =>
+                          showNotice('Link Copied!', `Ready to share ${a.name}.`, 'success')
+                        }
                         onEdit={(a) => {
                           setEditingApp(a);
                           setAdminDrawerOpen(true);
                         }}
                         onToggleVisibility={handleToggleVisibility}
+                        onToggleLive={handleToggleLive}
+                        onToggleFeatured={handleToggleFeatured}
                         onDelete={handleDeleteApp}
                       />
                     ))}
@@ -800,6 +1004,14 @@ export default function App() {
         {/* Interactive Modals & Drawers */}
         <PreviewModal
           app={previewApp}
+          switchableApps={
+            viewMode === 'admin'
+              ? apps
+              : viewMode === 'hidden'
+                ? hiddenApps.filter((a) => !isAppLocked(a))
+                : publicApps
+          }
+          onSelectApp={(a) => setPreviewApp(a)}
           onClose={() => setPreviewApp(null)}
           onDownload={handleDownloadApk}
         />
@@ -839,6 +1051,7 @@ export default function App() {
           open={adminDrawerOpen}
           editingApp={editingApp}
           allApps={apps}
+          notice={notice}
           onClose={() => setAdminDrawerOpen(false)}
           onSaveApp={handleSaveApp}
           onResetDefaults={handleResetDefaults}

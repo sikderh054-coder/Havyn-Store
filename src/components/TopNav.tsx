@@ -23,6 +23,13 @@ export function TopNav({
   const vaultAccent = viewMode === 'admin' || viewMode === 'hidden';
 
   const handleLogoTap = () => {
+    if (viewMode === 'admin') {
+      tapTimestampsRef.current = [];
+      setTapPulse((prev) => prev + 1);
+      onTriggerAdminModal();
+      return;
+    }
+
     const now = Date.now();
     const recent = tapTimestampsRef.current.filter((t) => now - t < 800);
     recent.push(now);
@@ -38,8 +45,10 @@ export function TopNav({
   return (
     <header className="sticky top-0 z-40 px-3 pt-2 sm:px-6 sm:pt-4">
       <div
-        className={`mx-auto flex h-12 max-w-6xl items-center justify-between gap-4 rounded-2xl px-3 transition-all duration-300 sm:h-14 sm:px-5 ${
-          vaultAccent ? 'havyn-glass-vault' : 'havyn-glass'
+        className={`mx-auto flex h-12 max-w-6xl items-center justify-between gap-4 rounded-2xl border px-3 backdrop-blur-xl transition-all duration-300 sm:h-14 sm:px-5 ${
+          vaultAccent
+            ? 'border-red-500/20 bg-white/80 shadow-[0_14px_40px_-20px_rgba(153,27,27,0.18)] dark:border-amber-400/22 dark:bg-[#160c0f]/80 dark:shadow-[0_18px_46px_-20px_rgba(0,0,0,0.9)]'
+            : 'border-slate-900/12 bg-white/80 shadow-[0_14px_40px_-20px_rgba(15,23,42,0.16)] dark:border-white/15 dark:bg-[#111115]/78 dark:shadow-[0_18px_46px_-20px_rgba(0,0,0,0.88)]'
         }`}
       >
         {/* Left: Monogram H badge (ONLY stealth triple-tap trigger for Master Admin) + Havyn wordmark */}

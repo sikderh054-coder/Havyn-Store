@@ -24,8 +24,10 @@ export function MobileDock({
       className="fixed inset-x-0 bottom-0 z-40 px-3 pb-2 pt-1 pb-safe md:hidden"
     >
       <div
-        className={`mx-auto grid h-12 max-w-sm grid-cols-3 items-center rounded-2xl px-1 ${
-          vaultAccent ? 'havyn-glass-vault' : 'havyn-glass'
+        className={`mx-auto grid h-12 max-w-sm grid-cols-3 items-center rounded-2xl border px-1 backdrop-blur-xl transition-colors duration-300 ${
+          vaultAccent
+            ? 'border-red-500/20 bg-white/80 shadow-[0_16px_42px_-16px_rgba(153,27,27,0.22)] dark:border-amber-400/22 dark:bg-[#160c0f]/82 dark:shadow-[0_20px_48px_-16px_rgba(0,0,0,0.92)]'
+            : 'border-slate-900/12 bg-white/80 shadow-[0_16px_42px_-16px_rgba(15,23,42,0.2)] dark:border-white/15 dark:bg-[#111115]/78 dark:shadow-[0_20px_48px_-16px_rgba(0,0,0,0.9)]'
         }`}
       >
         <button
