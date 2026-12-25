@@ -1,0 +1,200 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-obsidian: #030305;
+  --color-surface: #0a0b0f;
+}
+
+@layer base {
+  html {
+    background-color: #f3f5f8;
+    color: #0b0d12;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    color-scheme: light;
+    transition: background-color 280ms ease, color 280ms ease;
+  }
+
+  html.dark {
+    background-color: #030305;
+    color: #f5f7fa;
+    color-scheme: dark;
+  }
+
+  body {
+    overflow-x: hidden;
+    min-height: 100svh;
+  }
+
+  *:focus-visible {
+    outline: 1.5px solid rgba(15, 23, 42, 0.55);
+    outline-offset: 2px;
+  }
+
+  html.dark *:focus-visible {
+    outline: 1.5px solid rgba(255, 255, 255, 0.72);
+    outline-offset: 2px;
+  }
+}
+
+/* Primary frosted glass surface — Clean Light & Pitch-Black Dark */
+.havyn-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.66) 100%
+  );
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 20px 50px -28px rgba(15, 23, 42, 0.16);
+}
+
+.dark .havyn-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.055) 0%,
+    rgba(255, 255, 255, 0.022) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 64px -28px rgba(0, 0, 0, 0.9);
+}
+
+/* Vault / Admin crimson-amber frosted glass surface */
+.havyn-glass-vault {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 245, 245, 0.88) 0%,
+    rgba(255, 251, 244, 0.78) 100%
+  );
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  border: 1px solid rgba(220, 38, 38, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 20px 50px -28px rgba(153, 27, 27, 0.16);
+}
+
+.dark .havyn-glass-vault {
+  background: linear-gradient(
+    180deg,
+    rgba(220, 38, 38, 0.075) 0%,
+    rgba(16, 10, 12, 0.72) 100%
+  );
+  border: 1px solid rgba(248, 113, 113, 0.19);
+  box-shadow:
+    inset 0 1px 0 rgba(251, 191, 36, 0.14),
+    0 24px 64px -28px rgba(0, 0, 0, 0.95);
+}
+
+/* Primary CTA buttons */
+.havyn-cta-silver {
+  background: linear-gradient(180deg, #181a20 0%, #090a0d 100%);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 24px -10px rgba(15, 23, 42, 0.35);
+}
+
+.havyn-cta-silver:hover {
+  background: linear-gradient(180deg, #272b35 0%, #101218 100%);
+}
+
+.dark .havyn-cta-silver {
+  background: linear-gradient(180deg, #ffffff 0%, #dce1e8 100%);
+  color: #030305;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 0 28px -8px rgba(255, 255, 255, 0.52);
+}
+
+.dark .havyn-cta-silver:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #eef2f6 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 0 34px -4px rgba(255, 255, 255, 0.65);
+}
+
+.havyn-cta-vault {
+  background: linear-gradient(135deg, #f59e0b 0%, #dc2626 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 28px -8px rgba(220, 38, 38, 0.5);
+}
+
+.havyn-cta-vault:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 0 36px -4px rgba(245, 158, 11, 0.5);
+}
+
+.havyn-dot-grid {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.085) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.dark .havyn-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.havyn-dot-grid-vault {
+  background-image: radial-gradient(rgba(220, 38, 38, 0.1) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.dark .havyn-dot-grid-vault {
+  background-image: radial-gradient(rgba(248, 113, 113, 0.1) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@keyframes meshDriftA {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(4%, 3%, 0) scale(1.06); }
+}
+
+@keyframes meshDriftB {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-4%, -3%, 0) scale(1.05); }
+}
+
+@keyframes scannerRotate {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.animate-mesh-a {
+  animation: meshDriftA 18s ease-in-out infinite;
+}
+
+.animate-mesh-b {
+  animation: meshDriftB 22s ease-in-out infinite;
+}
+
+.animate-scanner-slow {
+  animation: scannerRotate 12s linear infinite;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mesh-a,
+  .animate-mesh-b,
+  .animate-scanner-slow {
+    animation: none;
+  }
+}

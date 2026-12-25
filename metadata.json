@@ -1,0 +1,6 @@
+{
+  "name": "Havyn",
+  "description": "Personal App Store and Developer Hub by Hasib Shikder — native Android utilities, live interactive previews, QR sharing, and private vault releases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
