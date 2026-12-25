@@ -782,7 +782,7 @@ export default function App() {
                 <div
                   role="tablist"
                   aria-label="Filter by category"
-                  className={`flex items-center gap-1 overflow-x-auto rounded-full border p-1 ${
+                  className={`no-scrollbar flex items-center gap-1 overflow-x-auto rounded-full border p-1 ${
                     isVaultAccent
                       ? 'border-red-500/20 bg-white/60 dark:border-amber-400/18 dark:bg-red-950/20'
                       : 'border-slate-900/10 bg-white/65 dark:border-white/10 dark:bg-white/[0.03]'
