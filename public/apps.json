@@ -1,7 +1,7 @@
 {
   "notice": {
-    "enabled": false,
-    "text": ""
+    "enabled": true,
+    "text": "Welcome"
   },
   "apps": [
     {
@@ -17,7 +17,12 @@
       "featured": true,
       "iconUrl": "/src/assets/images/havyn_calc_icon_1798193767112.jpg",
       "bannerUrl": "/src/assets/images/havyn_calc_showcase_1798193768522.jpg",
-      "specs": ["v1.0", "Native APK", "Offline Ready", "100% Ad-Free"],
+      "specs": [
+        "v1.0",
+        "Native APK",
+        "Offline Ready",
+        "100% Ad-Free"
+      ],
       "highlights": [
         "Instant Bangla & English numeral engine",
         "Real-time number-to-words readout",
@@ -53,7 +58,8 @@
           "type": "showcase-image",
           "imageUrl": "/src/assets/images/havyn_calc_showcase_1798193768522.jpg"
         }
-      ]
+      ],
+      "screenshots": []
     },
     {
       "id": "havyn-cipher-tool",
@@ -68,7 +74,12 @@
       "featured": true,
       "iconUrl": "/src/assets/images/havyn_cipher_icon_1798193768899.jpg",
       "bannerUrl": "/src/assets/images/havyn_cipher_showcase_1798193769370.jpg",
-      "specs": ["v1.0", "Vault Build", "AES-256", "Zero-Trace"],
+      "specs": [
+        "v1.0",
+        "Vault Build",
+        "AES-256",
+        "Zero-Trace"
+      ],
       "highlights": [
         "Hardware-backed local key derivation",
         "Offline SHA-256 / Base64 / XOR inspection",
@@ -98,7 +109,8 @@
           "type": "showcase-image",
           "imageUrl": "/src/assets/images/havyn_cipher_showcase_1798193769370.jpg"
         }
-      ]
+      ],
+      "screenshots": []
     }
   ]
 }
