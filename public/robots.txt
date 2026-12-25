@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sikderh054-coder.github.io/Havyn-Store/sitemap.xml
