@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T17:03:27.845Z",
+  "updatedAt": "2026-12-26T17:46:14.743Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -23,7 +23,7 @@
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-26T17:03:25.857Z"
+      "updatedAt": "2026-12-26T17:46:14.574Z"
     }
   }
 }
