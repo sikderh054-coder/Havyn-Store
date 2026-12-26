@@ -5,6 +5,34 @@
   },
   "apps": [
     {
+      "id": "havyn-ai-uz4t",
+      "name": "Havyn AI",
+      "version": "v1.0",
+      "size": "6.02 MB",
+      "category": "Tools",
+      "description": "Next-generation Liquid Glass AI Assistant & Study Lab engineered by Hasib Shikder. Features real-time streaming chat, Live Web Search, Camera Math & PDF Solver, Live Voice Mode, and Offline Saved Vault.",
+      "downloadUrl": "https://github.com/sikderh054-coder/Havyn-AI/releases/download/v1.0/Havyn-AI-v1.0.apk",
+      "visibility": "public",
+      "live": true,
+      "featured": false,
+      "screenshots": [],
+      "specs": [
+        "v1.0",
+        "Native APK",
+        "Offline Ready",
+        "100% Ad-Free"
+      ],
+      "highlights": [
+        "Live Web Search",
+        "Camera Study Lab",
+        "Voice Mode",
+        "100% Ad-Free"
+      ],
+      "releaseDate": "2026-12",
+      "minAndroid": "Android 9.0+",
+      "packageName": "dev.havyn.havynai"
+    },
+    {
       "id": "havyn-calculator",
       "name": "Havyn Calculator",
       "version": "v1.0",
