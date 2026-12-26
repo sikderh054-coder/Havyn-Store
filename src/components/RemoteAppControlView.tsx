@@ -33,10 +33,13 @@ import {
 import {
   FIREBASE_RTDB_BASE_URL,
   buildAiStudioConnectPrompt,
+  fetchAppControlsFromFirebase,
   fetchFirebaseRegistryUsers,
   formatRemainingCountdown,
   maskApiKey,
+  mergeFirebaseControlState,
   parseRemoteControlsPayload,
+  publishAppControlsToFirebase,
   sanitizeSlug,
 } from '../data/remoteControls';
 import { sanitizeImageUrl } from '../utils/sanitize';
@@ -113,6 +116,8 @@ export function RemoteAppControlView({
 
   // Stable refs to prevent infinite re-render loops when props update
   const initialFetchDoneRef = useRef(false);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   const profileIdRef = useRef(profile.id);
   profileIdRef.current = profile.id;
   const githubConfigRef = useRef(githubConfig);
@@ -129,33 +134,50 @@ export function RemoteAppControlView({
       const cfg = githubConfigRef.current;
       const pid = profileIdRef.current || 'havyn-ai';
 
-      const [githubResult, firebaseResult] = await Promise.allSettled([
+      const [githubResult, firebaseControlResult, firebaseUsersResult] = await Promise.allSettled([
         cfg ? fetchRemoteControlsFromGithub(cfg) : Promise.resolve(null),
+        fetchAppControlsFromFirebase(pid),
         fetchFirebaseRegistryUsers(pid),
       ]);
 
-      if (githubResult.status === 'fulfilled' && githubResult.value) {
-        const parsed = parseRemoteControlsPayload(githubResult.value);
-        if (parsed) {
-          if (onSyncEntirePayloadRef.current) {
-            onSyncEntirePayloadRef.current(parsed);
-          } else {
-            const matchingApp = parsed.apps[pid];
-            if (matchingApp && onUpdateProfileRef.current) {
-              onUpdateProfileRef.current(matchingApp);
-            }
-          }
+      const parsedPayload =
+        githubResult.status === 'fulfilled' && githubResult.value
+          ? parseRemoteControlsPayload(githubResult.value)
+          : null;
+
+      const fbControlData =
+        firebaseControlResult.status === 'fulfilled' ? firebaseControlResult.value : null;
+
+      if (parsedPayload) {
+        const baseApp = parsedPayload.apps[pid] || profileRef.current;
+        const mergedApp = mergeFirebaseControlState(baseApp, fbControlData);
+        const nextPayload: RemoteControlsPayload = {
+          ...parsedPayload,
+          apps: {
+            ...parsedPayload.apps,
+            [pid]: mergedApp,
+          },
+        };
+        if (onSyncEntirePayloadRef.current) {
+          onSyncEntirePayloadRef.current(nextPayload);
+        } else if (onUpdateProfileRef.current) {
+          onUpdateProfileRef.current(mergedApp);
+        }
+      } else if (fbControlData) {
+        const mergedApp = mergeFirebaseControlState(profileRef.current, fbControlData);
+        if (onUpdateProfileRef.current) {
+          onUpdateProfileRef.current(mergedApp);
         }
       }
 
-      if (firebaseResult.status === 'fulfilled') {
-        setRegistryUsers(firebaseResult.value);
+      if (firebaseUsersResult.status === 'fulfilled') {
+        setRegistryUsers(firebaseUsersResult.value);
         setRegistryError('');
         setLastSyncedAt(Date.now());
       } else {
         setRegistryError(
-          firebaseResult.reason instanceof Error
-            ? firebaseResult.reason.message
+          firebaseUsersResult.reason instanceof Error
+            ? firebaseUsersResult.reason.message
             : 'Unable to fetch Firebase user registry right now.'
         );
       }
@@ -272,36 +294,54 @@ export function RemoteAppControlView({
     }
   };
 
-  const handleConfirmBan = (record: RemoteBanRecord) => {
+  const handleConfirmBan = async (record: RemoteBanRecord) => {
     const nextBans = [
       record,
       ...profile.bans.filter((b) => b.userId.toLowerCase() !== record.userId.toLowerCase()),
     ];
-    onUpdateProfile({
+    const nextProfile: RemoteAppProfile = {
       ...profile,
       bans: nextBans,
       updatedAt: new Date().toISOString(),
-    });
+    };
+    onUpdateProfile(nextProfile);
     setUserTab('banned');
-    onNotify(
-      `Banned ${record.userName || record.userId}`,
-      record.expiresAt === null
-        ? 'Permanent ban queued. Publish Live to enforce.'
-        : 'Temporary ban queued with countdown. Publish Live to enforce.',
-      'info'
-    );
+    try {
+      await publishAppControlsToFirebase(nextProfile);
+      onNotify(
+        `Banned ${record.userName || record.userId}`,
+        'Enforced immediately via Firebase RTDB.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        `Ban saved locally`,
+        err instanceof Error ? err.message : 'Firebase sync failed; retry Publish Live.',
+        'info'
+      );
+    }
   };
 
-  const handleUnban = (userId: string) => {
-    onUpdateProfile({
+  const handleUnban = async (userId: string) => {
+    const nextProfile: RemoteAppProfile = {
       ...profile,
       bans: profile.bans.filter((b) => b.userId !== userId),
       updatedAt: new Date().toISOString(),
-    });
-    onNotify(`Unbanned ${userId}`, 'Publish Remote Controls Live to sync.', 'success');
+    };
+    onUpdateProfile(nextProfile);
+    try {
+      await publishAppControlsToFirebase(nextProfile);
+      onNotify(`Unbanned ${userId}`, 'Updated live in Firebase RTDB.', 'success');
+    } catch (err) {
+      onNotify(
+        `Unbanned locally`,
+        err instanceof Error ? err.message : 'Firebase sync failed; retry Publish Live.',
+        'info'
+      );
+    }
   };
 
-  const handleSendPopup = (e: React.FormEvent) => {
+  const handleSendPopup = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetId = popupUserId.trim();
     const msg = popupMessage.trim();
@@ -319,25 +359,41 @@ export function RemoteAppControlView({
       urgent: popupUrgent,
     };
 
-    onUpdateProfile({
+    const nextProfile: RemoteAppProfile = {
       ...profile,
       popups: [nextPopup, ...profile.popups].slice(0, 50),
       updatedAt: new Date().toISOString(),
-    });
+    };
+    onUpdateProfile(nextProfile);
     setPopupMessage('');
-    onNotify(
-      `Popup queued for ${targetId}`,
-      'Click "Publish Remote Controls Live" to deliver.',
-      'success'
-    );
+    try {
+      await publishAppControlsToFirebase(nextProfile);
+      onNotify(
+        `Popup sent to ${targetId}`,
+        'Delivered live to Firebase RTDB.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        `Popup queued locally`,
+        err instanceof Error ? err.message : 'Firebase sync failed; retry Publish Live.',
+        'info'
+      );
+    }
   };
 
-  const handleRemovePopup = (popupId: string) => {
-    onUpdateProfile({
+  const handleRemovePopup = async (popupId: string) => {
+    const nextProfile: RemoteAppProfile = {
       ...profile,
       popups: profile.popups.filter((p) => p.id !== popupId),
       updatedAt: new Date().toISOString(),
-    });
+    };
+    onUpdateProfile(nextProfile);
+    try {
+      await publishAppControlsToFirebase(nextProfile);
+    } catch {
+      // Non-blocking fallback
+    }
   };
 
   const handleAddCustomToggle = (e: React.FormEvent) => {

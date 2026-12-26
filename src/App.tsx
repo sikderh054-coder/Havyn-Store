@@ -32,8 +32,11 @@ import {
 } from './data/initialApps';
 import {
   DEFAULT_HAVYN_AI_PROFILE,
+  fetchAppControlsFromFirebase,
   loadStoredRemoteControls,
+  mergeFirebaseControlState,
   parseRemoteControlsPayload,
+  publishAppControlsToFirebase,
   saveStoredRemoteControls,
 } from './data/remoteControls';
 import { MASTER_ADMIN_SHA256, decryptUrlAesGcm } from './utils/crypto';
@@ -163,17 +166,28 @@ export default function App() {
     saveStoredRemoteControls(remoteControls);
   }, [remoteControls]);
 
-  // Fetch live remote controls directly from GitHub / local fallback
+  // Fetch live remote controls directly from Firebase RTDB + GitHub / local fallback
   useEffect(() => {
     let active = true;
     const fetchLiveControls = async () => {
       try {
         const raw = await fetchRemoteControlsFromGithub(githubConfig);
-        if (!active || !raw) return;
-        const parsed = parseRemoteControlsPayload(raw);
-        if (parsed) {
-          setRemoteControls(parsed);
-        }
+        if (!active) return;
+        const parsed = raw ? parseRemoteControlsPayload(raw) : null;
+        const basePayload = parsed || loadStoredRemoteControls();
+
+        const updatedEntries = await Promise.all(
+          Object.entries(basePayload.apps).map(async ([id, prof]) => {
+            const fbData = await fetchAppControlsFromFirebase(id);
+            return [id, mergeFirebaseControlState(prof, fbData)] as const;
+          })
+        );
+
+        if (!active) return;
+        setRemoteControls({
+          ...basePayload,
+          apps: Object.fromEntries(updatedEntries),
+        });
       } catch {
         // Offline or unreachable: keep localStorage fallback
       }
@@ -479,15 +493,6 @@ export default function App() {
   };
 
   const handlePublishRemoteControlsLive = async () => {
-    if (!githubConfig.token.trim()) {
-      setSyncExpanded(true);
-      setRemoteSyncStatus({
-        kind: 'error',
-        message: 'Add and save your GitHub Personal Access Token in Sync Settings below first.',
-      });
-      return;
-    }
-
     const nowIso = new Date().toISOString();
     const payloadToCommit: RemoteControlsPayload = {
       ...remoteControls,
@@ -505,25 +510,50 @@ export default function App() {
       ),
     };
 
-    setRemoteSyncStatus({ kind: 'syncing', message: 'Publishing public/app-controls.json...' });
+    const hasGithubToken = Boolean(githubConfig.token.trim());
+    setRemoteSyncStatus({
+      kind: 'syncing',
+      message: hasGithubToken
+        ? 'Publishing live to Firebase RTDB & public/app-controls.json...'
+        : 'Publishing live to Firebase RTDB...',
+    });
+
     try {
-      const result = await publishRemoteControlsToGithub(githubConfig, payloadToCommit);
-      setRemoteControls(payloadToCommit);
-      setRemoteSyncStatus({
-        kind: 'success',
-        message: 'Remote Controls published live to public/app-controls.json!',
-        commitUrl: result.commitUrl,
-      });
-      showNotice(
-        'Remote Controls Live!',
-        'Committed public/app-controls.json to GitHub.',
-        'success'
+      // Step 1: Immediate PUT to Firebase Realtime Database for real-time enforcement
+      await Promise.all(
+        Object.values(payloadToCommit.apps).map((prof) => publishAppControlsToFirebase(prof))
       );
+      setRemoteControls(payloadToCommit);
+
+      // Step 2: Sync public/app-controls.json to GitHub if token is configured
+      if (hasGithubToken) {
+        const result = await publishRemoteControlsToGithub(githubConfig, payloadToCommit);
+        setRemoteSyncStatus({
+          kind: 'success',
+          message: 'Remote Controls published live to Firebase RTDB & public/app-controls.json!',
+          commitUrl: result.commitUrl,
+        });
+        showNotice(
+          'Remote Controls Live!',
+          'Updated Firebase RTDB in real time and synced public/app-controls.json.',
+          'success'
+        );
+      } else {
+        setRemoteSyncStatus({
+          kind: 'success',
+          message: 'Published live to Firebase RTDB! (Add GitHub PAT below to also sync public/app-controls.json)',
+        });
+        showNotice(
+          'Firebase Live!',
+          'Controls published to Firebase RTDB in real time.',
+          'success'
+        );
+      }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Failed to publish public/app-controls.json.';
+        err instanceof Error ? err.message : 'Failed to publish remote controls.';
       setRemoteSyncStatus({ kind: 'error', message: msg });
-      setSyncExpanded(true);
+      if (hasGithubToken) setSyncExpanded(true);
       showNotice('Remote publish failed', msg, 'info');
     }
   };

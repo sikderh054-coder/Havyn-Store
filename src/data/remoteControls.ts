@@ -293,9 +293,10 @@ export function buildAiStudioConnectPrompt(profile: {
   const lines: string[] = [
     `Connect this app ("${safeName}", App ID: "${safeId}") to the Havyn Store Remote Control Hub.`,
     ``,
-    `1. Fetch remote control JSON on startup and every 60 seconds (with cache-busting query ?t=\${Date.now()}):`,
-    `   https://sikderh054-coder.github.io/Havyn-Store/app-controls.json`,
-    `   Read the object at \`data.apps["${safeId}"]\`. Gracefully fall back to normal working state if offline.`,
+    `1. Fetch real-time remote control JSON on startup and every 60 seconds (with cache-busting query ?t=\${Date.now()}):`,
+    `   Primary (Real-Time Firebase RTDB): ${FIREBASE_RTDB_BASE_URL}/controls/${safeId}.json`,
+    `   Fallback (Static JSON): https://sikderh054-coder.github.io/Havyn-Store/app-controls.json (read \`data.apps["${safeId}"]\`)`,
+    `   Gracefully fall back to normal working state if offline.`,
     ``,
     `2. Implement ONLY these supported control modules:`,
     ...selectedLabels,
@@ -450,4 +451,153 @@ export async function fetchFirebaseRegistryUsers(
 
   return Array.from(usersMap.values()).sort((a, b) => b.timestamp - a.timestamp);
 }
+
+function toArray(val: unknown): unknown[] {
+  if (Array.isArray(val)) return val;
+  if (val && typeof val === 'object') {
+    return Object.values(val as Record<string, unknown>);
+  }
+  return [];
+}
+
+export async function publishAppControlsToFirebase(
+  profile: RemoteAppProfile
+): Promise<void> {
+  const cleanAppId = sanitizeSlug(profile.id) || 'havyn-ai';
+  const url = `${FIREBASE_RTDB_BASE_URL}/controls/${encodeURIComponent(cleanAppId)}.json`;
+  const appEnabled = Boolean(profile.appEnabled);
+
+  const body = {
+    appEnabled,
+    maintenanceMode: !appEnabled,
+    maintenanceMessage: profile.maintenanceMessage || '',
+    noticeBanner: {
+      enabled: Boolean(profile.noticeBanner?.enabled),
+      text: profile.noticeBanner?.text || '',
+    },
+    bans: Array.isArray(profile.bans) ? profile.bans : [],
+    popups: Array.isArray(profile.popups) ? profile.popups : [],
+    customToggles: Array.isArray(profile.customToggles) ? profile.customToggles : [],
+    updatedAt: Date.now(),
+  };
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Firebase controls PUT failed (${res.status}).`);
+  }
+}
+
+export async function fetchAppControlsFromFirebase(
+  appIdRaw?: string
+): Promise<Partial<RemoteAppProfile> | null> {
+  const cleanAppId = sanitizeSlug(appIdRaw || '') || 'havyn-ai';
+  const url = `${FIREBASE_RTDB_BASE_URL}/controls/${encodeURIComponent(cleanAppId)}.json`;
+
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as unknown;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return null;
+    }
+
+    const obj = data as Record<string, unknown>;
+
+    let appEnabled = true;
+    if (obj.appEnabled === false || obj.appEnabled === 'false') {
+      appEnabled = false;
+    } else if (obj.maintenanceMode === true || obj.maintenanceMode === 'true') {
+      appEnabled = false;
+    } else if (obj.appEnabled === true || obj.appEnabled === 'true') {
+      appEnabled = true;
+    } else if (obj.maintenanceMode === false || obj.maintenanceMode === 'false') {
+      appEnabled = true;
+    }
+
+    const rawNotice = (
+      obj.noticeBanner && typeof obj.noticeBanner === 'object' ? obj.noticeBanner : {}
+    ) as Record<string, unknown>;
+
+    const bans = toArray(obj.bans)
+      .map(sanitizeBanRecord)
+      .filter((b): b is RemoteBanRecord => Boolean(b));
+
+    const popups = toArray(obj.popups)
+      .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+      .map((p) => ({
+        id: typeof p.id === 'string' && p.id.trim() ? p.id.trim() : `pop-${Date.now()}`,
+        userId: typeof p.userId === 'string' ? p.userId.trim() : '',
+        title: typeof p.title === 'string' ? p.title.trim() : 'Notice from Admin',
+        message: typeof p.message === 'string' ? p.message.trim() : '',
+        sentAt: typeof p.sentAt === 'number' && Number.isFinite(p.sentAt) ? p.sentAt : Date.now(),
+        urgent: Boolean(p.urgent),
+      }))
+      .filter((p) => p.userId && p.message);
+
+    const customToggles = toArray(obj.customToggles)
+      .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
+      .map((t) => ({
+        key: sanitizeSlug(typeof t.key === 'string' ? t.key : ''),
+        label: typeof t.label === 'string' ? t.label.trim() : '',
+        enabled: Boolean(t.enabled),
+      }))
+      .filter((t) => t.key && t.label);
+
+    const updatedAt =
+      typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)
+        ? new Date(obj.updatedAt).toISOString()
+        : typeof obj.updatedAt === 'string' && obj.updatedAt
+          ? obj.updatedAt
+          : new Date().toISOString();
+
+    return {
+      appEnabled,
+      maintenanceMode: !appEnabled,
+      maintenanceMessage:
+        typeof obj.maintenanceMessage === 'string' ? obj.maintenanceMessage : '',
+      noticeBanner: {
+        enabled: Boolean(rawNotice.enabled),
+        text: typeof rawNotice.text === 'string' ? rawNotice.text : '',
+      },
+      bans,
+      popups,
+      customToggles,
+      updatedAt,
+    };
+  } catch (err) {
+    console.warn('[FirebaseControls] Fetch error, falling back:', err);
+    return null;
+  }
+}
+
+export function mergeFirebaseControlState(
+  base: RemoteAppProfile,
+  firebaseData: Partial<RemoteAppProfile> | null
+): RemoteAppProfile {
+  if (!firebaseData) return base;
+  const appEnabled =
+    firebaseData.appEnabled !== undefined ? Boolean(firebaseData.appEnabled) : base.appEnabled;
+  return {
+    ...base,
+    appEnabled,
+    maintenanceMode: !appEnabled,
+    maintenanceMessage:
+      firebaseData.maintenanceMessage !== undefined
+        ? firebaseData.maintenanceMessage
+        : base.maintenanceMessage,
+    noticeBanner: firebaseData.noticeBanner ?? base.noticeBanner,
+    bans: firebaseData.bans !== undefined ? firebaseData.bans : base.bans,
+    popups: firebaseData.popups !== undefined ? firebaseData.popups : base.popups,
+    customToggles:
+      firebaseData.customToggles !== undefined ? firebaseData.customToggles : base.customToggles,
+    updatedAt: firebaseData.updatedAt || base.updatedAt,
+  };
+}
+
 
