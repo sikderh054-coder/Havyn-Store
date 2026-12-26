@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T19:02:28.640Z",
+  "updatedAt": "2026-12-26T19:03:50.620Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -20,10 +20,20 @@
         "enabled": false,
         "text": "Hello from hasib admin hi"
       },
-      "bans": [],
+      "bans": [
+        {
+          "userId": "HVN-2026-V9K4",
+          "userName": "Hasib shikder",
+          "deviceId": "DEV-1C48EF5C",
+          "apiKeyMasked": "AIza...JhQg",
+          "reason": "API Key Abuse / Spam",
+          "bannedAt": 1798311826327,
+          "expiresAt": 1798312426327
+        }
+      ],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-26T19:02:27.263Z"
+      "updatedAt": "2026-12-26T19:03:46.327Z"
     }
   }
 }
