@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T18:46:53.097Z",
+  "updatedAt": "2026-12-26T18:50:28.157Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -13,8 +13,8 @@
         "directPopup",
         "noticeBanner"
       ],
-      "appEnabled": false,
-      "maintenanceMode": true,
+      "appEnabled": true,
+      "maintenanceMode": false,
       "maintenanceMessage": "Havyn AI is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
         "enabled": false,
@@ -23,7 +23,7 @@
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-26T18:46:32.485Z"
+      "updatedAt": "2026-12-26T18:50:26.957Z"
     }
   }
 }
