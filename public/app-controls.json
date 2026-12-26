@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T20:39:36.139Z",
+  "updatedAt": "2026-12-26T20:40:15.966Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -17,13 +17,13 @@
       "maintenanceMode": false,
       "maintenanceMessage": "Havyn AI is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
-        "enabled": true,
+        "enabled": false,
         "text": "Dudu dew"
       },
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-26T20:39:31.392Z"
+      "updatedAt": "2026-12-26T20:40:13.636Z"
     }
   }
 }
