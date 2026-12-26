@@ -126,7 +126,13 @@ function safeEvalSimple(expr: string): number {
   return Math.round(total * 10000) / 10000;
 }
 
-function PhoneFrame({ children }: { children: React.ReactNode }) {
+function PhoneFrame({
+  children,
+  fullBleed = false,
+}: {
+  children: React.ReactNode;
+  fullBleed?: boolean;
+}) {
   return (
     <div className="mx-auto w-full max-w-[300px] rounded-[34px] border border-white/15 bg-[#050507] p-2.5 shadow-[0_32px_70px_-20px_rgba(0,0,0,0.95)]">
       <div className="relative overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#08090d]">
@@ -136,7 +142,11 @@ function PhoneFrame({ children }: { children: React.ReactNode }) {
           <div className="h-3.5 w-14 rounded-full bg-black border border-white/10" />
           <span>100%</span>
         </div>
-        <div className="p-3.5">{children}</div>
+        {fullBleed ? (
+          <div className="h-[420px] w-full overflow-hidden">{children}</div>
+        ) : (
+          <div className="p-3.5">{children}</div>
+        )}
       </div>
     </div>
   );
@@ -556,16 +566,14 @@ export function AppPreviewStage({
     const safeUrl = sanitizeImageUrl(slide.imageUrl);
     if (safeUrl) {
       return (
-        <PhoneFrame>
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
-            <img
-              src={safeUrl}
-              alt={slide.title}
-              referrerPolicy="no-referrer"
-              onError={() => setImgErr(true)}
-              className="max-h-[420px] w-full object-cover"
-            />
-          </div>
+        <PhoneFrame fullBleed>
+          <img
+            src={safeUrl}
+            alt={slide.title}
+            referrerPolicy="no-referrer"
+            onError={() => setImgErr(true)}
+            className="w-full h-full object-cover object-top"
+          />
         </PhoneFrame>
       );
     }
