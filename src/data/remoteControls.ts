@@ -1,12 +1,13 @@
 import {
   ControlModuleId,
-  NtfyRegistryUser,
+  FirebaseRegistryUser,
   RemoteAppProfile,
   RemoteBanRecord,
   RemoteControlsPayload,
 } from '../types/remoteControl';
 import { sanitizeImageUrl } from '../utils/sanitize';
 
+export const FIREBASE_RTDB_BASE_URL = 'https://havyn-db-default-rtdb.firebaseio.com';
 export const REMOTE_CONTROLS_STORAGE_KEY = 'havyn_remote_controls_v1';
 export const REMOTE_CONTROLS_FILE_PATH = 'public/app-controls.json';
 
@@ -31,7 +32,7 @@ export const ALL_CONTROL_MODULES: {
   {
     id: 'userRegistry',
     label: 'Live User & API Key Registry',
-    description: 'Live ntfy user sync with masked key reveal/copy',
+    description: 'Live Firebase RTDB user sync with masked key reveal/copy',
     defaultChecked: true,
   },
   {
@@ -59,7 +60,6 @@ const VALID_MODULE_IDS = new Set<ControlModuleId>(ALL_CONTROL_MODULES.map((m) =>
 export const DEFAULT_HAVYN_AI_PROFILE: RemoteAppProfile = {
   id: 'havyn-ai',
   name: 'Havyn AI',
-  ntfyTopic: 'havyn-ai-registry-hasib',
   modules: ['killSwitch', 'banSystem', 'userRegistry', 'directPopup', 'noticeBanner'],
   appEnabled: true,
   maintenanceMessage:
@@ -281,13 +281,11 @@ export function saveStoredRemoteControls(payload: RemoteControlsPayload): void {
 export function buildAiStudioConnectPrompt(profile: {
   id: string;
   name: string;
-  ntfyTopic?: string;
   modules: ControlModuleId[];
   customToggles?: { key: string; label: string }[];
 }): string {
   const safeId = sanitizeSlug(profile.id) || 'my-app';
   const safeName = profile.name.trim() || 'My App';
-  const safeTopic = sanitizeNtfyTopic(profile.ntfyTopic);
   const selectedLabels = ALL_CONTROL_MODULES.filter((m) =>
     profile.modules.includes(m.id)
   ).map((m) => `- ${m.label}: ${m.description}`);
@@ -313,13 +311,9 @@ export function buildAiStudioConnectPrompt(profile: {
       `   • Ban System: Match current \`userId\` against \`bans[]\`. If \`expiresAt === null\` or \`expiresAt > Date.now()\`, block access and show \`reason\` + live remaining countdown timer.`
     );
   }
-  if (profile.modules.includes('userRegistry') && safeTopic) {
+  if (profile.modules.includes('userRegistry')) {
     lines.push(
-      `   • Live Registry: On first launch / login, POST a JSON payload { "userId": "HVN-XXXX", "name": "...", "deviceId": "DEV-XXXX", "apiKey": "...", "platform": "android|web", "lastSeen": Date.now() } to https://ntfy.sh/${safeTopic}.`
-    );
-  } else if (profile.modules.includes('userRegistry')) {
-    lines.push(
-      `   • Live Registry: Configure an ntfy topic in Havyn Store Admin Panel and POST user heartbeats { userId, name, deviceId, apiKey, lastSeen } as JSON.`
+      `   • Live Registry: On startup / login, PUT JSON { "userId": "HVN-XXXX", "userName": "...", "deviceId": "DEV-XXXX", "maskedKey": "...", "timestamp": Date.now() } to ${FIREBASE_RTDB_BASE_URL}/users/${safeId}/\${userId}.json.`
     );
   }
   if (profile.modules.includes('directPopup')) {
@@ -345,14 +339,14 @@ export function buildAiStudioConnectPrompt(profile: {
   return lines.join('\n');
 }
 
-function parseUserFromObject(
+function parseFirebaseUser(
   payload: Record<string, unknown>,
+  fallbackKey: string,
   fallbackTime: number
-): NtfyRegistryUser | null {
-  const rawUserId = payload.userId || payload.user_id || payload.id;
+): FirebaseRegistryUser | null {
+  const rawUserId = payload.userId || payload.user_id || payload.id || fallbackKey;
   const rawUserName = payload.userName || payload.name || payload.username;
 
-  // Extract and display every user who has a userId or id or userName or name
   if (!rawUserId && !rawUserName) {
     return null;
   }
@@ -412,81 +406,48 @@ function parseUserFromObject(
   };
 }
 
-export async function fetchNtfyRegistryUsers(topicRaw?: string): Promise<NtfyRegistryUser[]> {
-  const sanitized = sanitizeNtfyTopic(topicRaw);
-  const topic = sanitized || 'havyn-ai-registry-hasib';
+export async function fetchFirebaseRegistryUsers(
+  appIdRaw?: string
+): Promise<FirebaseRegistryUser[]> {
+  const cleanAppId = sanitizeSlug(appIdRaw || '') || 'havyn-ai';
+  const url = `${FIREBASE_RTDB_BASE_URL}/users/${encodeURIComponent(cleanAppId)}.json`;
 
-  const url = `https://ntfy.sh/${encodeURIComponent(topic)}/json?poll=1&since=all`;
   let res: Response;
   try {
     res = await fetch(url, { cache: 'no-store' });
   } catch (err) {
     throw new Error(
-      `Unable to reach ntfy.sh: ${err instanceof Error ? err.message : 'Network error'}`
+      `Unable to reach Firebase RTDB: ${err instanceof Error ? err.message : 'Network error'}`
     );
   }
 
   if (!res.ok) {
-    throw new Error(`ntfy registry fetch failed (${res.status}).`);
+    throw new Error(`Firebase registry fetch failed (${res.status}).`);
   }
 
-  const text = await res.text();
-  if (!text || !text.trim()) return [];
+  const data = (await res.json()) as unknown;
+  if (!data || typeof data !== 'object') {
+    return [];
+  }
 
-  const usersMap = new Map<string, NtfyRegistryUser>();
-  const lines = text.split('\n');
+  const entries: [string, unknown][] = Array.isArray(data)
+    ? data.map((item, idx) => [String(idx), item])
+    : Object.entries(data as Record<string, unknown>);
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const entry = JSON.parse(trimmed) as Record<string, unknown>;
-      if (entry.event !== 'message') continue;
+  const usersMap = new Map<string, FirebaseRegistryUser>();
+  const now = Date.now();
 
-      const fallbackTime =
-        typeof entry.time === 'number' && Number.isFinite(entry.time)
-          ? entry.time * 1000
-          : Date.now();
-
-      let payload: Record<string, unknown> | null = null;
-      if (typeof entry.message === 'string') {
-        try {
-          const parsedMsg = JSON.parse(entry.message) as unknown;
-          if (parsedMsg && typeof parsedMsg === 'object' && !Array.isArray(parsedMsg)) {
-            payload = parsedMsg as Record<string, unknown>;
-          }
-        } catch {
-          // If message is a non-JSON string, check if it contains a name or user ID
-          const strMsg = entry.message.trim();
-          if (strMsg) {
-            payload = {
-              name: strMsg,
-              userId: strMsg.startsWith('HVN-') ? strMsg : undefined,
-            };
-          }
-        }
-      } else if (
-        entry.message &&
-        typeof entry.message === 'object' &&
-        !Array.isArray(entry.message)
-      ) {
-        payload = entry.message as Record<string, unknown>;
+  for (const [mapKey, value] of entries) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const candidate = parseFirebaseUser(value as Record<string, unknown>, mapKey, now);
+    if (candidate) {
+      const existing = usersMap.get(candidate.userId);
+      if (!existing || candidate.timestamp >= existing.timestamp) {
+        usersMap.set(candidate.userId, candidate);
       }
-
-      if (!payload) continue;
-
-      const candidate = parseUserFromObject(payload, fallbackTime);
-      if (candidate) {
-        // Deduplicate by userId (keeping newest record)
-        const existing = usersMap.get(candidate.userId);
-        if (!existing || candidate.timestamp >= existing.timestamp) {
-          usersMap.set(candidate.userId, candidate);
-        }
-      }
-    } catch {
-      // Ignore individual malformed NDJSON lines
     }
   }
 
   return Array.from(usersMap.values()).sort((a, b) => b.timestamp - a.timestamp);
 }
+

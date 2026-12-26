@@ -24,15 +24,16 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import {
-  NtfyRegistryUser,
+  FirebaseRegistryUser,
   RemoteAppProfile,
   RemoteBanRecord,
   RemoteControlsPayload,
   RemoteDirectPopup,
 } from '../types/remoteControl';
 import {
+  FIREBASE_RTDB_BASE_URL,
   buildAiStudioConnectPrompt,
-  fetchNtfyRegistryUsers,
+  fetchFirebaseRegistryUsers,
   formatRemainingCountdown,
   maskApiKey,
   parseRemoteControlsPayload,
@@ -66,7 +67,7 @@ export function RemoteAppControlView({
   onNotify,
   onSyncEntirePayload,
 }: RemoteAppControlViewProps) {
-  const [registryUsers, setRegistryUsers] = useState<NtfyRegistryUser[]>([]);
+  const [registryUsers, setRegistryUsers] = useState<FirebaseRegistryUser[]>([]);
   const [registryError, setRegistryError] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -76,11 +77,12 @@ export function RemoteAppControlView({
   // Track which API keys are temporarily revealed in UI
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
+  const [copiedUserId, setCopiedUserId] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   // Ban modal state
   const [banModalOpen, setBanModalOpen] = useState(false);
-  const [banTargetUser, setBanTargetUser] = useState<NtfyRegistryUser | null>(null);
+  const [banTargetUser, setBanTargetUser] = useState<FirebaseRegistryUser | null>(null);
 
   // Direct popup composer state
   const [popupUserId, setPopupUserId] = useState('');
@@ -113,8 +115,6 @@ export function RemoteAppControlView({
   const initialFetchDoneRef = useRef(false);
   const profileIdRef = useRef(profile.id);
   profileIdRef.current = profile.id;
-  const ntfyTopicRef = useRef(profile.ntfyTopic);
-  ntfyTopicRef.current = profile.ntfyTopic;
   const githubConfigRef = useRef(githubConfig);
   githubConfigRef.current = githubConfig;
   const onUpdateProfileRef = useRef(onUpdateProfile);
@@ -126,13 +126,12 @@ export function RemoteAppControlView({
     setIsSyncing(true);
     setRegistryError('');
     try {
-      const currentTopic = ntfyTopicRef.current?.trim() || 'havyn-ai-registry-hasib';
       const cfg = githubConfigRef.current;
-      const pid = profileIdRef.current;
+      const pid = profileIdRef.current || 'havyn-ai';
 
-      const [githubResult, ntfyResult] = await Promise.allSettled([
+      const [githubResult, firebaseResult] = await Promise.allSettled([
         cfg ? fetchRemoteControlsFromGithub(cfg) : Promise.resolve(null),
-        fetchNtfyRegistryUsers(currentTopic),
+        fetchFirebaseRegistryUsers(pid),
       ]);
 
       if (githubResult.status === 'fulfilled' && githubResult.value) {
@@ -149,15 +148,15 @@ export function RemoteAppControlView({
         }
       }
 
-      if (ntfyResult.status === 'fulfilled') {
-        setRegistryUsers(ntfyResult.value);
+      if (firebaseResult.status === 'fulfilled') {
+        setRegistryUsers(firebaseResult.value);
         setRegistryError('');
         setLastSyncedAt(Date.now());
       } else {
         setRegistryError(
-          ntfyResult.reason instanceof Error
-            ? ntfyResult.reason.message
-            : 'Unable to fetch ntfy registry right now.'
+          firebaseResult.reason instanceof Error
+            ? firebaseResult.reason.message
+            : 'Unable to fetch Firebase user registry right now.'
         );
       }
     } catch (err) {
@@ -168,7 +167,7 @@ export function RemoteAppControlView({
     }
   }, []);
 
-  // Run the initial GitHub + ntfy.sh fetch strictly once when opening the controller
+  // Run the initial GitHub + Firebase RTDB fetch strictly once when opening the controller
   useEffect(() => {
     if (initialFetchDoneRef.current) return;
     initialFetchDoneRef.current = true;
@@ -258,6 +257,18 @@ export function RemoteAppControlView({
       window.setTimeout(() => setCopiedKeyId(null), 1800);
     } catch {
       onNotify('Clipboard unavailable', 'Could not copy key.', 'info');
+    }
+  };
+
+  const handleCopyUserId = async (userId: string) => {
+    if (!userId) return;
+    try {
+      await navigator.clipboard.writeText(userId);
+      setCopiedUserId(userId);
+      onNotify('User ID copied', `Copied ${userId} to clipboard.`, 'success');
+      window.setTimeout(() => setCopiedUserId(null), 1800);
+    } catch {
+      onNotify('Clipboard unavailable', 'Could not copy User ID.', 'info');
     }
   };
 
@@ -406,9 +417,7 @@ export function RemoteAppControlView({
                 </span>
               </div>
               <p className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
-                {profile.ntfyTopic
-                  ? `Registry: ntfy.sh/${profile.ntfyTopic}`
-                  : 'Target file: public/app-controls.json'}
+                Registry: havyn-db-default-rtdb/users/{sanitizeSlug(profile.id) || 'havyn-ai'}.json
               </p>
             </div>
           </div>
@@ -427,7 +436,7 @@ export function RemoteAppControlView({
               type="button"
               disabled={isSyncing}
               onClick={() => runSync()}
-              title="Refresh live controls from GitHub and active users from ntfy"
+              title="Refresh live controls from GitHub and active users from Firebase"
               className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/75 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white disabled:opacity-60 dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1]"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin text-amber-500' : ''}`} />
@@ -930,8 +939,8 @@ export function RemoteAppControlView({
           </div>
 
           {lastSyncedAt && userTab === 'active' && (
-            <div className="mb-3 font-mono text-[10px] text-slate-500 dark:text-zinc-500">
-              Synced from ntfy.sh/{profile.ntfyTopic || 'havyn-ai-registry-hasib'} at{' '}
+            <div className="mb-3 truncate font-mono text-[10px] text-slate-500 dark:text-zinc-500">
+              Synced from {FIREBASE_RTDB_BASE_URL}/users/{sanitizeSlug(profile.id) || 'havyn-ai'}.json at{' '}
               {new Date(lastSyncedAt).toLocaleTimeString()}
             </div>
           )}
@@ -952,17 +961,16 @@ export function RemoteAppControlView({
                 ) : isSyncing && registryUsers.length === 0 ? (
                   <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500 dark:text-zinc-400">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Fetching live users from ntfy...
+                    Fetching live users from Firebase...
                   </div>
                 ) : activeUsers.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-slate-900/15 bg-white/40 px-4 py-10 text-center dark:border-white/12 dark:bg-black/25">
                     <ShieldCheck className="mx-auto mb-2 h-6 w-6 text-slate-400 dark:text-zinc-500" />
                     <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                      No active users reported yet on this topic.
+                      No active users registered yet in Firebase.
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-500">
-                      Users appear automatically after sending JSON heartbeats to ntfy.sh/
-                      {profile.ntfyTopic || 'havyn-ai-registry-hasib'}.
+                    <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-zinc-500">
+                      Waiting for JSON user records at /users/{sanitizeSlug(profile.id) || 'havyn-ai'}.json
                     </p>
                   </div>
                 ) : (
@@ -1040,7 +1048,20 @@ export function RemoteAppControlView({
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex flex-wrap shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyUserId(user.userId)}
+                            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 text-xs font-medium text-slate-800 hover:bg-white dark:border-white/12 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.1]"
+                          >
+                            {copiedUserId === user.userId ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            {copiedUserId === user.userId ? 'Copied ID' : 'Copy ID'}
+                          </button>
+
                           {hasDirectPopup && (
                             <button
                               type="button"

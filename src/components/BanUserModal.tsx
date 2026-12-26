@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Ban, Clock } from 'lucide-react';
-import { NtfyRegistryUser, RemoteBanRecord } from '../types/remoteControl';
+import { FirebaseRegistryUser, RemoteBanRecord } from '../types/remoteControl';
 import { maskApiKey } from '../data/remoteControls';
 
 interface BanUserModalProps {
   open: boolean;
-  targetUser: NtfyRegistryUser | null;
+  targetUser: FirebaseRegistryUser | null;
   manualMode?: boolean;
   onClose: () => void;
   onConfirmBan: (record: RemoteBanRecord) => void;

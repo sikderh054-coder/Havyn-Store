@@ -12,8 +12,8 @@ import {
 import { ControlModuleId, RemoteAppProfile, RemoteCustomToggle } from '../types/remoteControl';
 import {
   ALL_CONTROL_MODULES,
+  FIREBASE_RTDB_BASE_URL,
   buildAiStudioConnectPrompt,
-  sanitizeNtfyTopic,
   sanitizeSlug,
 } from '../data/remoteControls';
 import { fileToSafeBase64Image, sanitizeImageUrl } from '../utils/sanitize';
@@ -38,7 +38,6 @@ export function CreateRemoteAppModal({
   const [slugEdited, setSlugEdited] = useState(false);
   const [iconUrl, setIconUrl] = useState('');
   const [uploadingIcon, setUploadingIcon] = useState(false);
-  const [ntfyTopic, setNtfyTopic] = useState('');
   const [modules, setModules] = useState<ControlModuleId[]>(
     ALL_CONTROL_MODULES.filter((m) => m.defaultChecked).map((m) => m.id)
   );
@@ -54,7 +53,6 @@ export function CreateRemoteAppModal({
     setSlugEdited(false);
     setIconUrl('');
     setUploadingIcon(false);
-    setNtfyTopic('');
     setModules(ALL_CONTROL_MODULES.filter((m) => m.defaultChecked).map((m) => m.id));
     setCustomTogglesRaw('');
     setCopiedPrompt(false);
@@ -119,7 +117,6 @@ export function CreateRemoteAppModal({
     const prompt = buildAiStudioConnectPrompt({
       id: effectiveSlug,
       name: name.trim() || 'My App',
-      ntfyTopic: sanitizeNtfyTopic(ntfyTopic),
       modules: modules.length > 0 ? modules : ['killSwitch'],
       customToggles: parseCustomToggles(),
     });
@@ -165,7 +162,6 @@ export function CreateRemoteAppModal({
       id: cleanSlug,
       name: cleanName,
       iconUrl: safeIcon || undefined,
-      ntfyTopic: sanitizeNtfyTopic(ntfyTopic) || undefined,
       modules,
       appEnabled: true,
       maintenanceMessage: `${cleanName} is undergoing brief scheduled maintenance. Please try again shortly.`,
@@ -322,19 +318,14 @@ export function CreateRemoteAppModal({
                 </div>
               </div>
 
-              {/* Optional ntfy Registry Topic */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300">
-                  ntfy Registry Topic{' '}
-                  <span className="text-slate-400 dark:text-zinc-500">(optional)</span>
-                </label>
-                <input
-                  type="text"
-                  value={ntfyTopic}
-                  onChange={(e) => setNtfyTopic(e.target.value)}
-                  placeholder="havyn-vpn-registry-hasib"
-                  className={`${inputClass} font-mono text-xs`}
-                />
+              {/* Automatic Firebase RTDB Live Registry Path */}
+              <div className="space-y-1">
+                <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                  Firebase Realtime Database Registry Node
+                </div>
+                <div className="truncate rounded-xl border border-slate-900/10 bg-slate-900/[0.03] px-3 py-2 font-mono text-[11px] text-slate-600 dark:border-white/10 dark:bg-black/40 dark:text-zinc-400">
+                  {FIREBASE_RTDB_BASE_URL}/users/{sanitizeSlug(slug || name) || 'your-app-id'}.json
+                </div>
               </div>
 
               {/* Supported Control Modules Checkboxes */}

@@ -57,7 +57,7 @@ export interface RemoteControlsPayload {
   apps: Record<string, RemoteAppProfile>;
 }
 
-export interface NtfyRegistryUser {
+export interface FirebaseRegistryUser {
   userId: string;
   userName: string;
   name: string;
@@ -69,3 +69,6 @@ export interface NtfyRegistryUser {
   lastSeen: number;
   platform?: string;
 }
+
+export type NtfyRegistryUser = FirebaseRegistryUser;
+
