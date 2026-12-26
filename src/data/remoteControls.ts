@@ -350,33 +350,39 @@ function parseUserFromObject(
   fallbackTime: number
 ): NtfyRegistryUser | null {
   const rawUserId = payload.userId || payload.user_id || payload.id;
-  const userId = typeof rawUserId === 'string' || typeof rawUserId === 'number'
-    ? String(rawUserId).trim()
-    : '';
-  if (!userId) return null;
-
   const rawUserName = payload.userName || payload.name || payload.username;
+
+  // Extract and display every user who has a userId or id or userName or name
+  if (!rawUserId && !rawUserName) {
+    return null;
+  }
+
   const userName =
     typeof rawUserName === 'string' && rawUserName.trim()
       ? rawUserName.trim()
-      : 'User';
+      : 'Havyn User';
+
+  const userId =
+    rawUserId !== undefined && rawUserId !== null && String(rawUserId).trim()
+      ? String(rawUserId).trim()
+      : 'HVN-UNKNOWN';
 
   const rawDeviceId = payload.deviceId || payload.device_id;
   const deviceId =
     typeof rawDeviceId === 'string' && rawDeviceId.trim()
       ? rawDeviceId.trim()
-      : 'N/A';
+      : 'Unknown';
 
   const rawApiKey = payload.apiKey || payload.api_key || payload.key;
   const apiKey = typeof rawApiKey === 'string' ? rawApiKey.trim() : '';
 
-  const rawMaskedKey = payload.maskedKey;
+  const rawMaskedKey = payload.maskedKey || payload.keyHash;
   const maskedKey =
-    typeof rawMaskedKey === 'string' && rawMaskedKey.trim()
-      ? rawMaskedKey.trim()
+    rawMaskedKey && String(rawMaskedKey).trim()
+      ? String(rawMaskedKey).trim()
       : apiKey
         ? maskApiKey(apiKey)
-        : 'Hidden';
+        : 'Protected';
 
   const rawKeyHash = payload.keyHash;
   const keyHash = typeof rawKeyHash === 'string' ? rawKeyHash.trim() : '';
@@ -406,18 +412,26 @@ function parseUserFromObject(
   };
 }
 
-export async function fetchNtfyRegistryUsers(topicRaw: string): Promise<NtfyRegistryUser[]> {
-  const topic = sanitizeNtfyTopic(topicRaw);
-  if (!topic) return [];
+export async function fetchNtfyRegistryUsers(topicRaw?: string): Promise<NtfyRegistryUser[]> {
+  const sanitized = sanitizeNtfyTopic(topicRaw);
+  const topic = sanitized || 'havyn-ai-registry-hasib';
 
   const url = `https://ntfy.sh/${encodeURIComponent(topic)}/json?poll=1&since=all`;
-  const res = await fetch(url, { cache: 'no-store' });
+  let res: Response;
+  try {
+    res = await fetch(url, { cache: 'no-store' });
+  } catch (err) {
+    throw new Error(
+      `Unable to reach ntfy.sh: ${err instanceof Error ? err.message : 'Network error'}`
+    );
+  }
+
   if (!res.ok) {
     throw new Error(`ntfy registry fetch failed (${res.status}).`);
   }
 
   const text = await res.text();
-  if (!text.trim()) return [];
+  if (!text || !text.trim()) return [];
 
   const usersMap = new Map<string, NtfyRegistryUser>();
   const lines = text.split('\n');
@@ -442,7 +456,14 @@ export async function fetchNtfyRegistryUsers(topicRaw: string): Promise<NtfyRegi
             payload = parsedMsg as Record<string, unknown>;
           }
         } catch {
-          // Skip non-JSON message strings
+          // If message is a non-JSON string, check if it contains a name or user ID
+          const strMsg = entry.message.trim();
+          if (strMsg) {
+            payload = {
+              name: strMsg,
+              userId: strMsg.startsWith('HVN-') ? strMsg : undefined,
+            };
+          }
         }
       } else if (
         entry.message &&
@@ -456,6 +477,7 @@ export async function fetchNtfyRegistryUsers(topicRaw: string): Promise<NtfyRegi
 
       const candidate = parseUserFromObject(payload, fallbackTime);
       if (candidate) {
+        // Deduplicate by userId (keeping newest record)
         const existing = usersMap.get(candidate.userId);
         if (!existing || candidate.timestamp >= existing.timestamp) {
           usersMap.set(candidate.userId, candidate);

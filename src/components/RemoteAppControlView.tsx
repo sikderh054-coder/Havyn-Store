@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -67,10 +67,9 @@ export function RemoteAppControlView({
   onSyncEntirePayload,
 }: RemoteAppControlViewProps) {
   const [registryUsers, setRegistryUsers] = useState<NtfyRegistryUser[]>([]);
-  const [registryLoading, setRegistryLoading] = useState(false);
   const [registryError, setRegistryError] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
-  const [fetchingRemoteGithub, setFetchingRemoteGithub] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [userTab, setUserTab] = useState<'active' | 'banned'>('active');
   const [userSearch, setUserSearch] = useState('');
 
@@ -110,57 +109,91 @@ export function RemoteAppControlView({
   const safeIcon = sanitizeImageUrl(profile.iconUrl);
   const isDefaultAi = profile.id === 'havyn-ai';
 
-  const loadRegistry = useCallback(async () => {
-    if (!hasUserRegistry || !profile.ntfyTopic) {
-      setRegistryUsers([]);
-      setRegistryError('');
-      return;
-    }
-    setRegistryLoading(true);
+  // Stable refs to prevent infinite re-render loops when props update
+  const initialFetchDoneRef = useRef(false);
+  const profileIdRef = useRef(profile.id);
+  profileIdRef.current = profile.id;
+  const ntfyTopicRef = useRef(profile.ntfyTopic);
+  ntfyTopicRef.current = profile.ntfyTopic;
+  const githubConfigRef = useRef(githubConfig);
+  githubConfigRef.current = githubConfig;
+  const onUpdateProfileRef = useRef(onUpdateProfile);
+  onUpdateProfileRef.current = onUpdateProfile;
+  const onSyncEntirePayloadRef = useRef(onSyncEntirePayload);
+  onSyncEntirePayloadRef.current = onSyncEntirePayload;
+
+  const runSync = useCallback(async () => {
+    setIsSyncing(true);
     setRegistryError('');
     try {
-      const users = await fetchNtfyRegistryUsers(profile.ntfyTopic);
-      setRegistryUsers(users);
-      setLastSyncedAt(Date.now());
-    } catch (err) {
-      setRegistryError(
-        err instanceof Error ? err.message : 'Unable to fetch ntfy registry right now.'
-      );
-    } finally {
-      setRegistryLoading(false);
-    }
-  }, [hasUserRegistry, profile.ntfyTopic]);
+      const currentTopic = ntfyTopicRef.current?.trim() || 'havyn-ai-registry-hasib';
+      const cfg = githubConfigRef.current;
+      const pid = profileIdRef.current;
 
-  const loadLiveRemoteControls = useCallback(async () => {
-    if (!githubConfig) return;
-    setFetchingRemoteGithub(true);
-    try {
-      const raw = await fetchRemoteControlsFromGithub(githubConfig);
-      if (!raw) return;
-      const parsed = parseRemoteControlsPayload(raw);
-      if (!parsed) return;
-      if (onSyncEntirePayload) {
-        onSyncEntirePayload(parsed);
+      const [githubResult, ntfyResult] = await Promise.allSettled([
+        cfg ? fetchRemoteControlsFromGithub(cfg) : Promise.resolve(null),
+        fetchNtfyRegistryUsers(currentTopic),
+      ]);
+
+      if (githubResult.status === 'fulfilled' && githubResult.value) {
+        const parsed = parseRemoteControlsPayload(githubResult.value);
+        if (parsed) {
+          if (onSyncEntirePayloadRef.current) {
+            onSyncEntirePayloadRef.current(parsed);
+          } else {
+            const matchingApp = parsed.apps[pid];
+            if (matchingApp && onUpdateProfileRef.current) {
+              onUpdateProfileRef.current(matchingApp);
+            }
+          }
+        }
       }
-      const matchingApp = parsed.apps[profile.id];
-      if (matchingApp) {
-        onUpdateProfile(matchingApp);
+
+      if (ntfyResult.status === 'fulfilled') {
+        setRegistryUsers(ntfyResult.value);
+        setRegistryError('');
+        setLastSyncedAt(Date.now());
+      } else {
+        setRegistryError(
+          ntfyResult.reason instanceof Error
+            ? ntfyResult.reason.message
+            : 'Unable to fetch ntfy registry right now.'
+        );
       }
     } catch (err) {
-      console.warn('[RemoteAppControlView] GitHub live sync failed:', err);
+      console.warn('[RemoteAppControlView] Sync error:', err);
     } finally {
-      setFetchingRemoteGithub(false);
+      // Always reset isSyncing to false so button stops spinning and stays static
+      setIsSyncing(false);
     }
-  }, [githubConfig, profile.id, onSyncEntirePayload, onUpdateProfile]);
+  }, []);
 
+  // Run the initial GitHub + ntfy.sh fetch strictly once when opening the controller
   useEffect(() => {
+    if (initialFetchDoneRef.current) return;
+    initialFetchDoneRef.current = true;
+
     setRevealedKeys({});
     setUserTab('active');
     setUserSearch('');
     setPopupUserId('');
-    loadRegistry();
-    loadLiveRemoteControls();
-  }, [profile.id, loadRegistry, loadLiveRemoteControls]);
+
+    runSync();
+  }, [runSync]);
+
+  // When switching between profile bubbles, sync once for the newly selected app
+  const currentProfileId = profile.id;
+  const lastProfileIdRef = useRef(profile.id);
+  useEffect(() => {
+    if (lastProfileIdRef.current !== currentProfileId) {
+      lastProfileIdRef.current = currentProfileId;
+      setRevealedKeys({});
+      setUserTab('active');
+      setUserSearch('');
+      setPopupUserId('');
+      runSync();
+    }
+  }, [currentProfileId, runSync]);
 
   // Helper to check if a userId is currently banned
   const activeBanIds = useMemo(() => {
@@ -392,13 +425,13 @@ export function RemoteAppControlView({
 
             <button
               type="button"
-              disabled={fetchingRemoteGithub}
-              onClick={loadLiveRemoteControls}
-              title="Sync live control settings from GitHub"
+              disabled={isSyncing}
+              onClick={() => runSync()}
+              title="Refresh live controls from GitHub and active users from ntfy"
               className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/75 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white disabled:opacity-60 dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1]"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${fetchingRemoteGithub ? 'animate-spin text-amber-500' : ''}`} />
-              {fetchingRemoteGithub ? 'Syncing...' : 'Sync GitHub'}
+              <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin text-amber-500' : ''}`} />
+              {isSyncing ? 'Syncing...' : 'Refresh'}
             </button>
 
             <button
@@ -880,17 +913,17 @@ export function RemoteAppControlView({
                 </button>
               )}
 
-              {hasUserRegistry && profile.ntfyTopic && (
+              {hasUserRegistry && (
                 <button
                   type="button"
-                  onClick={loadRegistry}
-                  disabled={registryLoading}
+                  onClick={() => runSync()}
+                  disabled={isSyncing}
                   className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 text-xs font-medium text-slate-800 hover:bg-white disabled:opacity-60 dark:border-white/12 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.1]"
                 >
                   <RefreshCw
-                    className={`h-3.5 w-3.5 ${registryLoading ? 'animate-spin' : ''}`}
+                    className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`}
                   />
-                  Refresh
+                  {isSyncing ? 'Syncing...' : 'Refresh'}
                 </button>
               )}
             </div>
@@ -898,7 +931,7 @@ export function RemoteAppControlView({
 
           {lastSyncedAt && userTab === 'active' && (
             <div className="mb-3 font-mono text-[10px] text-slate-500 dark:text-zinc-500">
-              Synced from ntfy.sh/{profile.ntfyTopic} at{' '}
+              Synced from ntfy.sh/{profile.ntfyTopic || 'havyn-ai-registry-hasib'} at{' '}
               {new Date(lastSyncedAt).toLocaleTimeString()}
             </div>
           )}
@@ -916,7 +949,7 @@ export function RemoteAppControlView({
                   <div className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-6 text-center text-xs text-red-700 dark:text-red-300">
                     {registryError}
                   </div>
-                ) : registryLoading && registryUsers.length === 0 ? (
+                ) : isSyncing && registryUsers.length === 0 ? (
                   <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500 dark:text-zinc-400">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Fetching live users from ntfy...
@@ -925,14 +958,11 @@ export function RemoteAppControlView({
                   <div className="rounded-2xl border border-dashed border-slate-900/15 bg-white/40 px-4 py-10 text-center dark:border-white/12 dark:bg-black/25">
                     <ShieldCheck className="mx-auto mb-2 h-6 w-6 text-slate-400 dark:text-zinc-500" />
                     <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                      {profile.ntfyTopic
-                        ? 'No active users reported yet on this topic.'
-                        : 'No ntfy registry topic configured for this app.'}
+                      No active users reported yet on this topic.
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-500">
-                      {profile.ntfyTopic
-                        ? `Users appear automatically after sending JSON heartbeats to ntfy.sh/${profile.ntfyTopic}.`
-                        : 'Use "Ban ID" to manually block a userId or API key.'}
+                      Users appear automatically after sending JSON heartbeats to ntfy.sh/
+                      {profile.ntfyTopic || 'havyn-ai-registry-hasib'}.
                     </p>
                   </div>
                 ) : (
@@ -941,7 +971,7 @@ export function RemoteAppControlView({
                     const isCopied = copiedKeyId === user.userId;
                     const displayMasked = user.apiKey
                       ? maskApiKey(user.apiKey)
-                      : user.maskedKey || 'Hidden';
+                      : user.maskedKey || user.keyHash || 'Protected';
                     const hasRevealable = Boolean(user.apiKey || user.keyHash);
                     const copyValue = user.apiKey || user.keyHash || '';
                     const revealedText = user.apiKey

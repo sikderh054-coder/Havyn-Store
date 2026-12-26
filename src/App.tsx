@@ -723,18 +723,9 @@ export default function App() {
                     <RemoteControlHubBar
                       profiles={remoteProfileList}
                       activeAppId={activeRemoteAppId}
-                      onSelectApp={async (id) => {
+                      onSelectApp={(id) => {
                         setActiveRemoteAppId(id);
                         setRemoteSyncStatus({ kind: 'idle' });
-                        try {
-                          const raw = await fetchRemoteControlsFromGithub(githubConfig);
-                          if (raw) {
-                            const parsed = parseRemoteControlsPayload(raw);
-                            if (parsed) setRemoteControls(parsed);
-                          }
-                        } catch {
-                          // keep current state
-                        }
                       }}
                       onOpenCreate={() => setCreatePanelOpen(true)}
                     />
