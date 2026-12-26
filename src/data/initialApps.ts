@@ -126,11 +126,16 @@ export const INITIAL_APPS: HavynApp[] = [
 ];
 
 export function sanitizeApp(app: HavynApp): HavynApp {
+  const safeIcon = app.icon ? sanitizeImageUrl(app.icon) || undefined : undefined;
+  const safeIconUrl = app.iconUrl ? sanitizeImageUrl(app.iconUrl) || undefined : undefined;
+  const resolvedIcon = safeIcon || safeIconUrl;
+
   return {
     ...app,
     live: app.live !== false,
     downloadUrl: sanitizeDownloadUrl(app.downloadUrl),
-    iconUrl: app.iconUrl ? sanitizeImageUrl(app.iconUrl) || undefined : undefined,
+    icon: resolvedIcon,
+    iconUrl: resolvedIcon,
     bannerUrl: app.bannerUrl ? sanitizeImageUrl(app.bannerUrl) || undefined : undefined,
     screenshots: sanitizeScreenshotList(app.screenshots),
     previewSlides: app.previewSlides?.map((slide) => ({

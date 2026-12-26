@@ -39,6 +39,7 @@ export interface RemoteAppProfile {
   ntfyTopic?: string;
   modules: ControlModuleId[];
   appEnabled: boolean;
+  maintenanceMode?: boolean;
   maintenanceMessage: string;
   noticeBanner: {
     enabled: boolean;

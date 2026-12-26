@@ -40,6 +40,7 @@ export interface HavynApp {
   /** When false, app is temporarily hidden from public visitors without deleting it */
   live?: boolean;
   featured?: boolean;
+  icon?: string;
   iconUrl?: string;
   bannerUrl?: string;
   /** Optional custom screenshots displayed inside the Preview modal phone frame */

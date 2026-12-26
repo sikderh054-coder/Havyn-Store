@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { AppPreviewSlide, HavynApp } from '../types/havyn';
-import { sanitizeScreenshotList } from '../utils/sanitize';
+import { sanitizeImageUrl, sanitizeScreenshotList } from '../utils/sanitize';
 import { AppPreviewStage } from './AppPreviewMockups';
 
 interface PreviewModalProps {
@@ -99,16 +99,31 @@ export function PreviewModal({
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-4 border-b border-slate-900/8 px-5 py-4 dark:border-white/[0.08] sm:px-6">
-              <div className="min-w-0">
-                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-zinc-400">
-                  Interactive Preview · {index + 1} / {slides.length}
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-900/12 bg-slate-900/[0.04] dark:border-white/12 dark:bg-black/50">
+                  {sanitizeImageUrl(app.icon || app.iconUrl) ? (
+                    <img
+                      src={sanitizeImageUrl(app.icon || app.iconUrl)!}
+                      alt={app.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="font-mono text-sm font-bold text-slate-500 dark:text-zinc-400">
+                      {app.name.charAt(0).toUpperCase()}
+                    </span>
+                  )}
                 </div>
-                <h3 className="truncate text-base font-semibold text-slate-950 dark:text-white sm:text-lg">
-                  {app.name}{' '}
-                  <span className="font-mono text-xs font-normal text-slate-500 dark:text-zinc-400">
-                    {app.version}
-                  </span>
-                </h3>
+                <div className="min-w-0">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-zinc-400">
+                    Interactive Preview · {index + 1} / {slides.length}
+                  </div>
+                  <h3 className="truncate text-base font-semibold text-slate-950 dark:text-white sm:text-lg">
+                    {app.name}{' '}
+                    <span className="font-mono text-xs font-normal text-slate-500 dark:text-zinc-400">
+                      {app.version}
+                    </span>
+                  </h3>
+                </div>
               </div>
 
               <button

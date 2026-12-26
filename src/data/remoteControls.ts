@@ -192,13 +192,25 @@ export function sanitizeRemoteProfile(raw: unknown, fallbackId?: string): Remote
         .filter((t) => t.key && t.label)
     : [];
 
+  let appEnabled = true;
+  if (obj.appEnabled === false || obj.appEnabled === 'false') {
+    appEnabled = false;
+  } else if (obj.maintenanceMode === true || obj.maintenanceMode === 'true') {
+    appEnabled = false;
+  } else if (obj.appEnabled === true || obj.appEnabled === 'true') {
+    appEnabled = true;
+  } else if (obj.maintenanceMode === false || obj.maintenanceMode === 'false') {
+    appEnabled = true;
+  }
+
   return {
     id,
     name,
     iconUrl: safeIcon || undefined,
     ntfyTopic: safeTopic || undefined,
     modules: modules.length > 0 ? Array.from(new Set(modules)) : ['killSwitch'],
-    appEnabled: obj.appEnabled !== false,
+    appEnabled,
+    maintenanceMode: !appEnabled,
     maintenanceMessage:
       typeof obj.maintenanceMessage === 'string' ? obj.maintenanceMessage : '',
     noticeBanner: {

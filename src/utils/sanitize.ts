@@ -120,3 +120,82 @@ export function fileToSafeBase64Image(file: File, maxDimension = 900): Promise<s
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Automatically center-crops and compresses an uploaded icon on an HTML canvas
+ * to 192x192 WebP (or PNG fallback) to ensure public/apps.json stays lightweight (<10KB) and fast.
+ */
+export function fileToSafeIconImage(file: File, size = 192): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type || !/^image\//i.test(file.type)) {
+      reject(new Error('Please select an image file for the app icon.'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected icon.'));
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) {
+        reject(new Error('Empty image file.'));
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image data.'));
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            const fallback = sanitizeImageUrl(rawDataUrl);
+            if (fallback) resolve(fallback);
+            else reject(new Error('Canvas context unavailable.'));
+            return;
+          }
+
+          // Center-crop to square 1:1 ratio
+          const srcW = img.width || 1;
+          const srcH = img.height || 1;
+          const srcAspect = srcW / srcH;
+          let drawW = size;
+          let drawH = size;
+          let offsetX = 0;
+          let offsetY = 0;
+
+          if (srcAspect > 1) {
+            // wider than tall
+            drawW = size * srcAspect;
+            offsetX = -(drawW - size) / 2;
+          } else {
+            // taller than wide
+            drawH = size / srcAspect;
+            offsetY = -(drawH - size) / 2;
+          }
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+
+          // Try WebP first for optimal ~4-8KB compression, fallback to PNG
+          let output = canvas.toDataURL('image/webp', 0.88);
+          if (!output.startsWith('data:image/webp')) {
+            output = canvas.toDataURL('image/png');
+          }
+          const safe = sanitizeImageUrl(output);
+          if (safe) resolve(safe);
+          else resolve(output);
+        } catch {
+          const fallback = sanitizeImageUrl(rawDataUrl);
+          if (fallback) resolve(fallback);
+          else reject(new Error('Could not process icon.'));
+        }
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+

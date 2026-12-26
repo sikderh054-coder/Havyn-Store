@@ -13,13 +13,17 @@ import {
   ImagePlus,
   Star,
   Loader2,
+  Upload,
+  Trash2,
 } from 'lucide-react';
 import { AppCategory, AppVisibility, HavynApp, StoreNotice } from '../types/havyn';
 import { DEFAULT_STORE_NOTICE } from '../data/initialApps';
 import { encryptUrlAesGcm, sha256Hex } from '../utils/crypto';
 import {
   fileToSafeBase64Image,
+  fileToSafeIconImage,
   sanitizeDownloadUrl,
+  sanitizeImageUrl,
   sanitizeScreenshotList,
 } from '../utils/sanitize';
 
@@ -61,9 +65,12 @@ export function AdminDrawer({
   const [screenshotUrlsRaw, setScreenshotUrlsRaw] = useState('');
   const [uploadedScreenshots, setUploadedScreenshots] = useState<string[]>([]);
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [iconUrl, setIconUrl] = useState('');
+  const [uploadingIcon, setUploadingIcon] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const iconInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -78,6 +85,7 @@ export function AdminDrawer({
       setIsLive(editingApp.live !== false);
       setIsFeatured(Boolean(editingApp.featured));
       setAppPassword('');
+      setIconUrl(editingApp.icon || editingApp.iconUrl || '');
       setHighlightsRaw((editingApp.highlights || []).join(', '));
       const existingShots = sanitizeScreenshotList(editingApp.screenshots);
       setUploadedScreenshots(existingShots.filter((s) => s.startsWith('data:image/')));
@@ -93,11 +101,13 @@ export function AdminDrawer({
       setIsLive(true);
       setIsFeatured(false);
       setAppPassword('');
+      setIconUrl('');
       setHighlightsRaw('Native APK, Offline Ready, 100% Ad-Free');
       setScreenshotUrlsRaw('');
       setUploadedScreenshots([]);
     }
     setUploadingImages(false);
+    setUploadingIcon(false);
     setShowPassword(false);
     setCopiedJson(false);
     setSaving(false);
@@ -111,6 +121,22 @@ export function AdminDrawer({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  const handleIconUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingIcon(true);
+    try {
+      const compressed = await fileToSafeIconImage(file, 192);
+      setIconUrl(compressed);
+      onNotify('App icon processed and compressed (192×192 WebP).');
+    } catch {
+      onNotify('Could not process icon. Please select a valid PNG, JPG, or WebP image.');
+    } finally {
+      setUploadingIcon(false);
+      if (iconInputRef.current) iconInputRef.current.value = '';
+    }
+  };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -198,6 +224,10 @@ export function AdminDrawer({
         encryptedDownloadUrl = undefined;
       }
 
+      const resolvedIcon = iconUrl.trim()
+        ? sanitizeImageUrl(iconUrl.trim()) || undefined
+        : undefined;
+
       const nextApp: HavynApp = {
         id: cleanId,
         name: name.trim(),
@@ -209,7 +239,8 @@ export function AdminDrawer({
         visibility,
         live: isLive,
         featured: isFeatured,
-        iconUrl: editingApp?.iconUrl,
+        icon: resolvedIcon,
+        iconUrl: resolvedIcon,
         bannerUrl: editingApp?.bannerUrl,
         screenshots: screenshots.length > 0 ? screenshots : undefined,
         specs: isHidden
@@ -313,6 +344,88 @@ export function AdminDrawer({
                   placeholder="e.g. Havyn Drift Game"
                   className={inputClass}
                 />
+              </div>
+
+              {/* App Icon Upload & URL Field with Live Preview */}
+              <div className="space-y-2 rounded-2xl border border-slate-900/10 bg-slate-900/[0.02] p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300">
+                    App Icon <span className="font-normal text-slate-400 dark:text-zinc-500">(192×192 WebP or URL)</span>
+                  </label>
+                  {iconUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setIconUrl('')}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Remove
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {/* Live Square Rounded-Corner Thumbnail Preview */}
+                  <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-900/15 bg-slate-900/5 shadow-inner dark:border-white/15 dark:bg-black/60">
+                    {iconUrl ? (
+                      <img
+                        src={sanitizeImageUrl(iconUrl) || iconUrl}
+                        alt="App Icon Preview"
+                        className="h-full w-full object-cover"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <span className="font-mono text-lg font-bold text-slate-400 dark:text-zinc-500">
+                        {name.trim() ? name.trim().charAt(0).toUpperCase() : 'H'}
+                      </span>
+                    )}
+                    {uploadingIcon && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-xs">
+                        <Loader2 className="h-5 w-5 animate-spin text-amber-400" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Upload button & Icon URL input */}
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={iconInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleIconUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingIcon}
+                        onClick={() => iconInputRef.current?.click()}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900/14 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-white/14 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.12]"
+                      >
+                        {uploadingIcon ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5 text-amber-500" />
+                        )}
+                        {uploadingIcon ? 'Optimizing...' : 'Upload Icon'}
+                      </button>
+                      <span className="text-[11px] text-slate-500 dark:text-zinc-400">or paste icon link:</span>
+                    </div>
+                    <input
+                      type="url"
+                      value={iconUrl.startsWith('data:') ? '' : iconUrl}
+                      onChange={(e) => setIconUrl(e.target.value)}
+                      placeholder={
+                        iconUrl.startsWith('data:')
+                          ? 'Uploaded custom 192×192 icon active'
+                          : 'https://example.com/icon.png'
+                      }
+                      className={`${inputClass} text-xs`}
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

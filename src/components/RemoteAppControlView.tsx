@@ -27,6 +27,7 @@ import {
   NtfyRegistryUser,
   RemoteAppProfile,
   RemoteBanRecord,
+  RemoteControlsPayload,
   RemoteDirectPopup,
 } from '../types/remoteControl';
 import {
@@ -34,35 +35,42 @@ import {
   fetchNtfyRegistryUsers,
   formatRemainingCountdown,
   maskApiKey,
+  parseRemoteControlsPayload,
   sanitizeSlug,
 } from '../data/remoteControls';
 import { sanitizeImageUrl } from '../utils/sanitize';
+import { fetchRemoteControlsFromGithub, GithubSyncConfig } from '../utils/githubSync';
 import { SyncStatusState } from './GithubSyncPanel';
 import { BanUserModal } from './BanUserModal';
 
 interface RemoteAppControlViewProps {
   profile: RemoteAppProfile;
   syncStatus: SyncStatusState;
+  githubConfig?: GithubSyncConfig;
   onBack: () => void;
   onUpdateProfile: (next: RemoteAppProfile) => void;
   onDeleteProfile?: (id: string) => void;
   onPublishControlsLive: () => void;
   onNotify: (title: string, subtitle?: string, kind?: 'success' | 'info') => void;
+  onSyncEntirePayload?: (payload: RemoteControlsPayload) => void;
 }
 
 export function RemoteAppControlView({
   profile,
   syncStatus,
+  githubConfig,
   onBack,
   onUpdateProfile,
   onDeleteProfile,
   onPublishControlsLive,
   onNotify,
+  onSyncEntirePayload,
 }: RemoteAppControlViewProps) {
   const [registryUsers, setRegistryUsers] = useState<NtfyRegistryUser[]>([]);
   const [registryLoading, setRegistryLoading] = useState(false);
   const [registryError, setRegistryError] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [fetchingRemoteGithub, setFetchingRemoteGithub] = useState(false);
   const [userTab, setUserTab] = useState<'active' | 'banned'>('active');
   const [userSearch, setUserSearch] = useState('');
 
@@ -123,13 +131,36 @@ export function RemoteAppControlView({
     }
   }, [hasUserRegistry, profile.ntfyTopic]);
 
+  const loadLiveRemoteControls = useCallback(async () => {
+    if (!githubConfig) return;
+    setFetchingRemoteGithub(true);
+    try {
+      const raw = await fetchRemoteControlsFromGithub(githubConfig);
+      if (!raw) return;
+      const parsed = parseRemoteControlsPayload(raw);
+      if (!parsed) return;
+      if (onSyncEntirePayload) {
+        onSyncEntirePayload(parsed);
+      }
+      const matchingApp = parsed.apps[profile.id];
+      if (matchingApp) {
+        onUpdateProfile(matchingApp);
+      }
+    } catch (err) {
+      console.warn('[RemoteAppControlView] GitHub live sync failed:', err);
+    } finally {
+      setFetchingRemoteGithub(false);
+    }
+  }, [githubConfig, profile.id, onSyncEntirePayload, onUpdateProfile]);
+
   useEffect(() => {
     setRevealedKeys({});
     setUserTab('active');
     setUserSearch('');
     setPopupUserId('');
     loadRegistry();
-  }, [profile.id, loadRegistry]);
+    loadLiveRemoteControls();
+  }, [profile.id, loadRegistry, loadLiveRemoteControls]);
 
   // Helper to check if a userId is currently banned
   const activeBanIds = useMemo(() => {
@@ -361,6 +392,17 @@ export function RemoteAppControlView({
 
             <button
               type="button"
+              disabled={fetchingRemoteGithub}
+              onClick={loadLiveRemoteControls}
+              title="Sync live control settings from GitHub"
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/75 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white disabled:opacity-60 dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${fetchingRemoteGithub ? 'animate-spin text-amber-500' : ''}`} />
+              {fetchingRemoteGithub ? 'Syncing...' : 'Sync GitHub'}
+            </button>
+
+            <button
+              type="button"
               onClick={handleCopyPrompt}
               className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/20 bg-white/70 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-black/40 dark:text-zinc-200 dark:hover:bg-black/60"
             >
@@ -455,13 +497,15 @@ export function RemoteAppControlView({
                 type="button"
                 role="switch"
                 aria-checked={profile.appEnabled}
-                onClick={() =>
+                onClick={() => {
+                  const nextEnabled = !profile.appEnabled;
                   onUpdateProfile({
                     ...profile,
-                    appEnabled: !profile.appEnabled,
+                    appEnabled: nextEnabled,
+                    maintenanceMode: !nextEnabled,
                     updatedAt: new Date().toISOString(),
-                  })
-                }
+                  });
+                }}
                 className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors ${
                   profile.appEnabled
                     ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'

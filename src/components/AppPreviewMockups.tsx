@@ -587,14 +587,20 @@ export function AppPreviewStage({
     }
   }
 
+  const safeIcon = sanitizeImageUrl(app.icon || app.iconUrl);
+
   return (
     <PhoneFrame>
       <div className="space-y-4 py-4 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.05]">
-          {app.visibility === 'vault' ? (
+        <div className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-white/[0.05]">
+          {safeIcon ? (
+            <img src={safeIcon} alt={app.name} className="h-full w-full object-cover" />
+          ) : app.visibility === 'vault' ? (
             <Shield className="h-6 w-6 text-amber-300" />
           ) : (
-            <Smartphone className="h-6 w-6 text-zinc-200" />
+            <span className="font-mono text-lg font-bold text-white">
+              {app.name.charAt(0).toUpperCase()}
+            </span>
           )}
         </div>
         <div className="space-y-1">

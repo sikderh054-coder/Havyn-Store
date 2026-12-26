@@ -65,7 +65,7 @@ export function AppCard({
 
   const isVaultCard = vaultMode || app.visibility === 'vault';
   const isHiddenFromPublic = app.live === false;
-  const safeIconUrl = sanitizeImageUrl(app.iconUrl);
+  const safeIconUrl = sanitizeImageUrl(app.icon || app.iconUrl);
   const safeBannerUrl = sanitizeImageUrl(app.bannerUrl);
 
   const handleLockedClick = () => {
@@ -152,7 +152,9 @@ export function AppCard({
                       {isVaultCard ? (
                         <Shield className="h-7 w-7 text-amber-300" />
                       ) : (
-                        <Smartphone className="h-7 w-7 text-zinc-300" />
+                        <span className="font-mono text-xl font-bold text-white sm:text-2xl">
+                          {app.name.charAt(0).toUpperCase()}
+                        </span>
                       )}
                     </div>
                   )}
@@ -612,7 +614,9 @@ export function AppCard({
                   {isVaultCard ? (
                     <Shield className="h-5 w-5 text-amber-300" />
                   ) : (
-                    <Smartphone className="h-5 w-5 text-zinc-300" />
+                    <span className="font-mono text-base font-bold text-white">
+                      {app.name.charAt(0).toUpperCase()}
+                    </span>
                   )}
                 </div>
               )}

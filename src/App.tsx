@@ -40,6 +40,7 @@ import { MASTER_ADMIN_SHA256, decryptUrlAesGcm } from './utils/crypto';
 import { sanitizeDownloadUrl } from './utils/sanitize';
 import {
   GithubSyncConfig,
+  fetchRemoteControlsFromGithub,
   loadGithubSyncConfig,
   publishAppsToGithub,
   publishRemoteControlsToGithub,
@@ -162,22 +163,16 @@ export default function App() {
     saveStoredRemoteControls(remoteControls);
   }, [remoteControls]);
 
-  // Fetch live remote controls from ./app-controls.json?t=<timestamp> with localStorage fallback
+  // Fetch live remote controls directly from GitHub / local fallback
   useEffect(() => {
     let active = true;
     const fetchLiveControls = async () => {
       try {
-        const res = await fetch(`./app-controls.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = (await res.json()) as unknown;
-        if (!active) return;
-        const parsed = parseRemoteControlsPayload(data);
+        const raw = await fetchRemoteControlsFromGithub(githubConfig);
+        if (!active || !raw) return;
+        const parsed = parseRemoteControlsPayload(raw);
         if (parsed) {
-          setRemoteControls((prev) => {
-            const prevTime = Date.parse(prev.updatedAt) || 0;
-            const nextTime = Date.parse(parsed.updatedAt) || 0;
-            return nextTime >= prevTime ? parsed : prev;
-          });
+          setRemoteControls(parsed);
         }
       } catch {
         // Offline or unreachable: keep localStorage fallback
@@ -187,7 +182,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [githubConfig]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -457,7 +452,12 @@ export default function App() {
       updatedAt: nowIso,
       apps: {
         ...prev.apps,
-        [nextProfile.id]: { ...nextProfile, updatedAt: nowIso },
+        [nextProfile.id]: {
+          ...nextProfile,
+          appEnabled: Boolean(nextProfile.appEnabled),
+          maintenanceMode: !Boolean(nextProfile.appEnabled),
+          updatedAt: nowIso,
+        },
       },
     }));
   };
@@ -488,9 +488,21 @@ export default function App() {
       return;
     }
 
+    const nowIso = new Date().toISOString();
     const payloadToCommit: RemoteControlsPayload = {
       ...remoteControls,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowIso,
+      apps: Object.fromEntries(
+        Object.entries(remoteControls.apps).map(([key, appProf]) => [
+          key,
+          {
+            ...appProf,
+            appEnabled: Boolean(appProf.appEnabled),
+            maintenanceMode: !Boolean(appProf.appEnabled),
+            updatedAt: appProf.updatedAt || nowIso,
+          },
+        ])
+      ),
     };
 
     setRemoteSyncStatus({ kind: 'syncing', message: 'Publishing public/app-controls.json...' });
@@ -711,9 +723,18 @@ export default function App() {
                     <RemoteControlHubBar
                       profiles={remoteProfileList}
                       activeAppId={activeRemoteAppId}
-                      onSelectApp={(id) => {
+                      onSelectApp={async (id) => {
                         setActiveRemoteAppId(id);
                         setRemoteSyncStatus({ kind: 'idle' });
+                        try {
+                          const raw = await fetchRemoteControlsFromGithub(githubConfig);
+                          if (raw) {
+                            const parsed = parseRemoteControlsPayload(raw);
+                            if (parsed) setRemoteControls(parsed);
+                          }
+                        } catch {
+                          // keep current state
+                        }
                       }}
                       onOpenCreate={() => setCreatePanelOpen(true)}
                     />
@@ -723,6 +744,7 @@ export default function App() {
                         <RemoteAppControlView
                           profile={activeRemoteProfile}
                           syncStatus={remoteSyncStatus}
+                          githubConfig={githubConfig}
                           onBack={() => {
                             setActiveRemoteAppId(null);
                             setRemoteSyncStatus({ kind: 'idle' });
@@ -731,6 +753,7 @@ export default function App() {
                           onDeleteProfile={handleDeleteRemoteApp}
                           onPublishControlsLive={handlePublishRemoteControlsLive}
                           onNotify={showNotice}
+                          onSyncEntirePayload={(payload) => setRemoteControls(payload)}
                         />
                         <div className="mt-4">
                           <GithubSyncPanel

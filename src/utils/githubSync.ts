@@ -68,6 +68,16 @@ function encodeUtf8ToBase64(text: string): string {
   return btoa(binary);
 }
 
+export function decodeUtf8FromBase64(base64: string): string {
+  const clean = base64.replace(/\s+/g, '');
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
 export async function publishJsonFileToGithub(
   config: GithubSyncConfig,
   filePath: string,
@@ -193,4 +203,70 @@ export async function publishRemoteControlsToGithub(
     `chore: publish remote app controls (${new Date().toISOString().slice(0, 19)}Z)`
   );
 }
+
+export async function fetchRemoteControlsFromGithub(
+  config: GithubSyncConfig
+): Promise<unknown | null> {
+  const owner = (config.owner || DEFAULT_GITHUB_SYNC_CONFIG.owner).trim();
+  const repo = (config.repo || DEFAULT_GITHUB_SYNC_CONFIG.repo).trim();
+  const branch = (config.branch || DEFAULT_GITHUB_SYNC_CONFIG.branch).trim() || 'main';
+  const token = config.token?.trim();
+
+  // Step 1: Query GitHub Contents API with cache: 'no-store'
+  try {
+    const endpoint = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+      repo
+    )}/contents/public/app-controls.json?ref=${encodeURIComponent(branch)}`;
+
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+
+    if (res.ok) {
+      const data = (await res.json()) as { content?: string };
+      if (data.content) {
+        const decoded = decodeUtf8FromBase64(data.content);
+        return JSON.parse(decoded);
+      }
+    }
+  } catch (err) {
+    console.warn('[RemoteControls] GitHub API fetch fallback triggered:', err);
+  }
+
+  // Step 2: Fallback to raw GitHub user content with cache-busting timestamp
+  try {
+    const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(
+      repo
+    )}/${encodeURIComponent(branch)}/public/app-controls.json?t=${Date.now()}`;
+    const rawRes = await fetch(rawUrl, { cache: 'no-store' });
+    if (rawRes.ok) {
+      return await rawRes.json();
+    }
+  } catch (err) {
+    console.warn('[RemoteControls] Raw GitHub fetch fallback triggered:', err);
+  }
+
+  // Step 3: Fallback to local / public bundled app-controls.json
+  try {
+    const localRes = await fetch(`./app-controls.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (localRes.ok) {
+      return await localRes.json();
+    }
+  } catch {
+    // Return null if all attempts fail
+  }
+
+  return null;
+}
+
 
