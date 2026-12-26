@@ -895,6 +895,16 @@ export function RemoteAppControlView({
                   activeUsers.map((user) => {
                     const isRevealed = Boolean(revealedKeys[user.userId]);
                     const isCopied = copiedKeyId === user.userId;
+                    const displayMasked = user.apiKey
+                      ? maskApiKey(user.apiKey)
+                      : user.maskedKey || 'Hidden';
+                    const hasRevealable = Boolean(user.apiKey || user.keyHash);
+                    const copyValue = user.apiKey || user.keyHash || '';
+                    const revealedText = user.apiKey
+                      ? user.apiKey
+                      : user.keyHash
+                        ? `${displayMasked} · hash: ${user.keyHash.slice(0, 16)}...`
+                        : displayMasked;
                     return (
                       <div
                         key={user.userId}
@@ -903,7 +913,7 @@ export function RemoteAppControlView({
                         <div className="min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-slate-950 dark:text-white">
-                              {user.name}
+                              {user.userName}
                             </span>
                             <span className="rounded-md bg-slate-900/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700 dark:bg-white/[0.08] dark:text-amber-200">
                               {user.userId}
@@ -911,13 +921,16 @@ export function RemoteAppControlView({
                             <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-400">
                               {user.deviceId}
                             </span>
+                            <span className="font-mono text-[10px] text-slate-400 dark:text-zinc-500">
+                              {new Date(user.timestamp).toLocaleString()}
+                            </span>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-zinc-300">
-                            <span className="rounded-lg border border-slate-900/10 bg-slate-900/[0.03] px-2 py-1 dark:border-white/10 dark:bg-black/45">
-                              {isRevealed ? user.apiKey || 'No key' : maskApiKey(user.apiKey)}
+                            <span className="break-all rounded-lg border border-slate-900/10 bg-slate-900/[0.03] px-2 py-1 dark:border-white/10 dark:bg-black/45">
+                              {isRevealed ? revealedText : displayMasked}
                             </span>
-                            {user.apiKey && (
+                            {hasRevealable && (
                               <>
                                 <button
                                   type="button"
@@ -938,7 +951,7 @@ export function RemoteAppControlView({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleCopyKey(user.userId, user.apiKey)}
+                                  onClick={() => handleCopyKey(user.userId, copyValue)}
                                   className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-slate-900/10 bg-white/80 px-2 text-[10px] font-medium text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300"
                                 >
                                   {isCopied ? (
@@ -946,7 +959,7 @@ export function RemoteAppControlView({
                                   ) : (
                                     <Copy className="h-3 w-3" />
                                   )}
-                                  {isCopied ? 'Copied' : 'Copy'}
+                                  {isCopied ? 'Copied' : user.apiKey ? 'Copy' : 'Copy Hash'}
                                 </button>
                               </>
                             )}

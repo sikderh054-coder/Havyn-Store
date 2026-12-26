@@ -58,9 +58,13 @@ export interface RemoteControlsPayload {
 
 export interface NtfyRegistryUser {
   userId: string;
+  userName: string;
   name: string;
   deviceId: string;
+  maskedKey: string;
+  keyHash: string;
   apiKey: string;
+  timestamp: number;
   lastSeen: number;
   platform?: string;
 }

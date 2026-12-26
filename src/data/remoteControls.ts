@@ -334,60 +334,63 @@ export function buildAiStudioConnectPrompt(profile: {
 }
 
 function parseUserFromObject(
-  obj: Record<string, unknown>,
+  payload: Record<string, unknown>,
   fallbackTime: number
 ): NtfyRegistryUser | null {
-  const userId =
-    typeof obj.userId === 'string'
-      ? obj.userId.trim()
-      : typeof obj.user_id === 'string'
-        ? obj.user_id.trim()
-        : typeof obj.id === 'string' && /^HVN-/i.test(obj.id.trim())
-          ? obj.id.trim()
-          : '';
+  const rawUserId = payload.userId || payload.user_id || payload.id;
+  const userId = typeof rawUserId === 'string' || typeof rawUserId === 'number'
+    ? String(rawUserId).trim()
+    : '';
   if (!userId) return null;
 
-  const name =
-    typeof obj.name === 'string' && obj.name.trim()
-      ? obj.name.trim()
-      : typeof obj.userName === 'string' && obj.userName.trim()
-        ? obj.userName.trim()
-        : typeof obj.username === 'string' && obj.username.trim()
-          ? obj.username.trim()
-          : 'Unknown User';
+  const rawUserName = payload.userName || payload.name || payload.username;
+  const userName =
+    typeof rawUserName === 'string' && rawUserName.trim()
+      ? rawUserName.trim()
+      : 'User';
 
+  const rawDeviceId = payload.deviceId || payload.device_id;
   const deviceId =
-    typeof obj.deviceId === 'string' && obj.deviceId.trim()
-      ? obj.deviceId.trim()
-      : typeof obj.device_id === 'string' && obj.device_id.trim()
-        ? obj.device_id.trim()
-        : 'DEV-UNKNOWN';
+    typeof rawDeviceId === 'string' && rawDeviceId.trim()
+      ? rawDeviceId.trim()
+      : 'N/A';
 
-  const apiKey =
-    typeof obj.apiKey === 'string'
-      ? obj.apiKey.trim()
-      : typeof obj.api_key === 'string'
-        ? obj.api_key.trim()
-        : typeof obj.key === 'string'
-          ? obj.key.trim()
-          : '';
+  const rawApiKey = payload.apiKey || payload.api_key || payload.key;
+  const apiKey = typeof rawApiKey === 'string' ? rawApiKey.trim() : '';
+
+  const rawMaskedKey = payload.maskedKey;
+  const maskedKey =
+    typeof rawMaskedKey === 'string' && rawMaskedKey.trim()
+      ? rawMaskedKey.trim()
+      : apiKey
+        ? maskApiKey(apiKey)
+        : 'Hidden';
+
+  const rawKeyHash = payload.keyHash;
+  const keyHash = typeof rawKeyHash === 'string' ? rawKeyHash.trim() : '';
 
   const rawTs =
-    typeof obj.lastSeen === 'number' && Number.isFinite(obj.lastSeen)
-      ? obj.lastSeen
-      : typeof obj.timestamp === 'number' && Number.isFinite(obj.timestamp)
-        ? obj.timestamp
-        : fallbackTime;
+    typeof payload.timestamp === 'number' && Number.isFinite(payload.timestamp)
+      ? payload.timestamp
+      : typeof payload.timestamp === 'string' && Number.isFinite(Number(payload.timestamp))
+        ? Number(payload.timestamp)
+        : typeof payload.lastSeen === 'number' && Number.isFinite(payload.lastSeen)
+          ? payload.lastSeen
+          : fallbackTime;
 
-  const normalizedTs = rawTs < 1e12 ? rawTs * 1000 : rawTs;
+  const timestamp = rawTs > 0 && rawTs < 1e12 ? rawTs * 1000 : rawTs || fallbackTime;
 
   return {
     userId,
-    name,
+    userName,
+    name: userName,
     deviceId,
+    maskedKey,
+    keyHash,
     apiKey,
-    lastSeen: normalizedTs,
-    platform: typeof obj.platform === 'string' ? obj.platform.trim() : undefined,
+    timestamp,
+    lastSeen: timestamp,
+    platform: typeof payload.platform === 'string' ? payload.platform.trim() : undefined,
   };
 }
 
@@ -411,33 +414,38 @@ export async function fetchNtfyRegistryUsers(topicRaw: string): Promise<NtfyRegi
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
-      const event = JSON.parse(trimmed) as Record<string, unknown>;
-      if (event.event && event.event !== 'message') continue;
+      const entry = JSON.parse(trimmed) as Record<string, unknown>;
+      if (entry.event !== 'message') continue;
+
       const fallbackTime =
-        typeof event.time === 'number' && Number.isFinite(event.time)
-          ? event.time * 1000
+        typeof entry.time === 'number' && Number.isFinite(entry.time)
+          ? entry.time * 1000
           : Date.now();
 
-      let candidate: NtfyRegistryUser | null = null;
-      if (typeof event.message === 'string') {
-        const msgText = event.message.trim();
-        if (msgText.startsWith('{')) {
-          try {
-            const inner = JSON.parse(msgText) as Record<string, unknown>;
-            candidate = parseUserFromObject(inner, fallbackTime);
-          } catch {
-            // Skip malformed JSON payload inside message
+      let payload: Record<string, unknown> | null = null;
+      if (typeof entry.message === 'string') {
+        try {
+          const parsedMsg = JSON.parse(entry.message) as unknown;
+          if (parsedMsg && typeof parsedMsg === 'object' && !Array.isArray(parsedMsg)) {
+            payload = parsedMsg as Record<string, unknown>;
           }
+        } catch {
+          // Skip non-JSON message strings
         }
-      } else if (event.message && typeof event.message === 'object') {
-        candidate = parseUserFromObject(event.message as Record<string, unknown>, fallbackTime);
-      } else {
-        candidate = parseUserFromObject(event, fallbackTime);
+      } else if (
+        entry.message &&
+        typeof entry.message === 'object' &&
+        !Array.isArray(entry.message)
+      ) {
+        payload = entry.message as Record<string, unknown>;
       }
 
+      if (!payload) continue;
+
+      const candidate = parseUserFromObject(payload, fallbackTime);
       if (candidate) {
         const existing = usersMap.get(candidate.userId);
-        if (!existing || candidate.lastSeen >= existing.lastSeen) {
+        if (!existing || candidate.timestamp >= existing.timestamp) {
           usersMap.set(candidate.userId, candidate);
         }
       }
@@ -446,5 +454,5 @@ export async function fetchNtfyRegistryUsers(topicRaw: string): Promise<NtfyRegi
     }
   }
 
-  return Array.from(usersMap.values()).sort((a, b) => b.lastSeen - a.lastSeen);
+  return Array.from(usersMap.values()).sort((a, b) => b.timestamp - a.timestamp);
 }

@@ -95,13 +95,15 @@ export function BanUserModal({
 
     onConfirmBan({
       userId,
-      userName: (targetUser?.name || manualName).trim() || undefined,
+      userName: (targetUser?.userName || targetUser?.name || manualName).trim() || undefined,
       deviceId: targetUser?.deviceId || undefined,
       apiKeyMasked: targetUser?.apiKey
         ? maskApiKey(targetUser.apiKey)
-        : manualKey.trim()
-          ? maskApiKey(manualKey)
-          : undefined,
+        : targetUser?.maskedKey && targetUser.maskedKey !== 'Hidden'
+          ? targetUser.maskedKey
+          : manualKey.trim()
+            ? maskApiKey(manualKey)
+            : undefined,
       reason: finalReason,
       bannedAt: Date.now(),
       expiresAt,

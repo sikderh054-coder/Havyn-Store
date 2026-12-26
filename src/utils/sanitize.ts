@@ -1,5 +1,5 @@
 const SAFE_IMAGE_DATA_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
-const BUNDLED_ASSET_RE = /^\/src\/assets\/images\/[A-Za-z0-9._-]+$/;
+const BUNDLED_ASSET_RE = /^(?:\.?\/)?src\/assets\/images\/([A-Za-z0-9._-]+)$/;
 
 /**
  * Strictly allows only https:// URLs for external download links.
@@ -29,8 +29,13 @@ export function sanitizeImageUrl(raw: string | undefined | null): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
 
-  if (BUNDLED_ASSET_RE.test(trimmed)) {
-    return trimmed;
+  const assetMatch = BUNDLED_ASSET_RE.exec(trimmed);
+  if (assetMatch) {
+    const base = typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+      ? import.meta.env.BASE_URL
+      : './';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}src/assets/images/${assetMatch[1]}`;
   }
 
   if (SAFE_IMAGE_DATA_RE.test(trimmed)) {
