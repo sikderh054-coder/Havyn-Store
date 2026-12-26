@@ -1,0 +1,66 @@
+export type ControlModuleId =
+  | 'killSwitch'
+  | 'banSystem'
+  | 'userRegistry'
+  | 'directPopup'
+  | 'noticeBanner'
+  | 'customToggles';
+
+export interface RemoteBanRecord {
+  userId: string;
+  userName?: string;
+  deviceId?: string;
+  apiKeyMasked?: string;
+  reason: string;
+  bannedAt: number;
+  /** Epoch milliseconds when temporary ban expires, or null for permanent ban */
+  expiresAt: number | null;
+}
+
+export interface RemoteDirectPopup {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  sentAt: number;
+  urgent: boolean;
+}
+
+export interface RemoteCustomToggle {
+  key: string;
+  label: string;
+  enabled: boolean;
+}
+
+export interface RemoteAppProfile {
+  id: string;
+  name: string;
+  iconUrl?: string;
+  ntfyTopic?: string;
+  modules: ControlModuleId[];
+  appEnabled: boolean;
+  maintenanceMessage: string;
+  noticeBanner: {
+    enabled: boolean;
+    text: string;
+  };
+  bans: RemoteBanRecord[];
+  popups: RemoteDirectPopup[];
+  customToggles: RemoteCustomToggle[];
+  updatedAt: string;
+}
+
+export interface RemoteControlsPayload {
+  schemaVersion: number;
+  updatedAt: string;
+  apps: Record<string, RemoteAppProfile>;
+}
+
+export interface NtfyRegistryUser {
+  userId: string;
+  name: string;
+  deviceId: string;
+  apiKey: string;
+  lastSeen: number;
+  platform?: string;
+}

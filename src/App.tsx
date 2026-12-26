@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AppViewMode, FilterCategory, HavynApp, StoreNotice } from './types/havyn';
+import { RemoteAppProfile, RemoteControlsPayload } from './types/remoteControl';
 import {
   DEFAULT_STORE_NOTICE,
   loadStoredApps,
@@ -29,12 +30,19 @@ import {
   saveStoredNotice,
   saveStoredTheme,
 } from './data/initialApps';
+import {
+  DEFAULT_HAVYN_AI_PROFILE,
+  loadStoredRemoteControls,
+  parseRemoteControlsPayload,
+  saveStoredRemoteControls,
+} from './data/remoteControls';
 import { MASTER_ADMIN_SHA256, decryptUrlAesGcm } from './utils/crypto';
 import { sanitizeDownloadUrl } from './utils/sanitize';
 import {
   GithubSyncConfig,
   loadGithubSyncConfig,
   publishAppsToGithub,
+  publishRemoteControlsToGithub,
 } from './utils/githubSync';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { TopNav } from './components/TopNav';
@@ -46,6 +54,9 @@ import { PasscodeModal } from './components/PasscodeModal';
 import { AdminDrawer } from './components/AdminDrawer';
 import { DownloadToast, ToastState } from './components/DownloadToast';
 import { GithubSyncPanel, SyncStatusState } from './components/GithubSyncPanel';
+import { RemoteControlHubBar } from './components/RemoteControlHubBar';
+import { CreateRemoteAppModal } from './components/CreateRemoteAppModal';
+import { RemoteAppControlView } from './components/RemoteAppControlView';
 
 const FILTER_CATEGORIES: FilterCategory[] = ['All', 'Utilities', 'Tools', 'Security', 'Games'];
 
@@ -69,6 +80,14 @@ export default function App() {
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<HavynApp | null>(null);
+
+  // App Remote Control Hub state (zero extra password inside unlocked Master Admin)
+  const [remoteControls, setRemoteControls] = useState<RemoteControlsPayload>(() =>
+    loadStoredRemoteControls()
+  );
+  const [activeRemoteAppId, setActiveRemoteAppId] = useState<string | null>(null);
+  const [createPanelOpen, setCreatePanelOpen] = useState(false);
+  const [remoteSyncStatus, setRemoteSyncStatus] = useState<SyncStatusState>({ kind: 'idle' });
 
   // GitHub Live Sync state (PAT stored strictly in localStorage)
   const [githubConfig, setGithubConfig] = useState<GithubSyncConfig>(() =>
@@ -130,7 +149,7 @@ export default function App() {
     };
   }, []);
 
-  // Persist apps & store notice to localStorage
+  // Persist apps, store notice & remote controls to localStorage
   useEffect(() => {
     saveStoredApps(apps);
   }, [apps]);
@@ -138,6 +157,37 @@ export default function App() {
   useEffect(() => {
     saveStoredNotice(notice);
   }, [notice]);
+
+  useEffect(() => {
+    saveStoredRemoteControls(remoteControls);
+  }, [remoteControls]);
+
+  // Fetch live remote controls from ./app-controls.json?t=<timestamp> with localStorage fallback
+  useEffect(() => {
+    let active = true;
+    const fetchLiveControls = async () => {
+      try {
+        const res = await fetch(`./app-controls.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as unknown;
+        if (!active) return;
+        const parsed = parseRemoteControlsPayload(data);
+        if (parsed) {
+          setRemoteControls((prev) => {
+            const prevTime = Date.parse(prev.updatedAt) || 0;
+            const nextTime = Date.parse(parsed.updatedAt) || 0;
+            return nextTime >= prevTime ? parsed : prev;
+          });
+        }
+      } catch {
+        // Offline or unreachable: keep localStorage fallback
+      }
+    };
+    fetchLiveControls();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -155,6 +205,8 @@ export default function App() {
       setAdminAuthenticated(false);
       setAdminDrawerOpen(false);
       setEditingApp(null);
+      setActiveRemoteAppId(null);
+      setCreatePanelOpen(false);
       setViewMode((prev) => (prev === 'admin' ? 'store' : prev));
       setSelectedCategory('All');
       setSearchQuery('');
@@ -174,6 +226,8 @@ export default function App() {
         setAdminAuthenticated(false);
         setAdminDrawerOpen(false);
         setEditingApp(null);
+        setActiveRemoteAppId(null);
+        setCreatePanelOpen(false);
         setViewMode((prev) => (prev === 'admin' ? 'store' : prev));
         setSelectedCategory('All');
         setSearchQuery('');
@@ -355,10 +409,111 @@ export default function App() {
     setAdminAuthenticated(false);
     setAdminDrawerOpen(false);
     setEditingApp(null);
+    setActiveRemoteAppId(null);
+    setCreatePanelOpen(false);
     setViewMode('store');
     setSelectedCategory('All');
     setSearchQuery('');
     showNotice('Admin session locked', 'Returned to Public App Store.', 'info');
+  };
+
+  const remoteProfileList = useMemo(() => {
+    const entries = Object.values(remoteControls.apps);
+    return entries.sort((a, b) => {
+      if (a.id === DEFAULT_HAVYN_AI_PROFILE.id) return -1;
+      if (b.id === DEFAULT_HAVYN_AI_PROFILE.id) return 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [remoteControls.apps]);
+
+  const activeRemoteProfile =
+    viewMode === 'admin' && activeRemoteAppId
+      ? remoteControls.apps[activeRemoteAppId] || null
+      : null;
+
+  const handleCreateRemoteApp = (newProfile: RemoteAppProfile) => {
+    const nowIso = new Date().toISOString();
+    setRemoteControls((prev) => ({
+      ...prev,
+      updatedAt: nowIso,
+      apps: {
+        ...prev.apps,
+        [newProfile.id]: { ...newProfile, updatedAt: nowIso },
+      },
+    }));
+    setActiveRemoteAppId(newProfile.id);
+    setRemoteSyncStatus({ kind: 'idle' });
+    showNotice(
+      `Created ${newProfile.name}`,
+      'Controller panel ready. Publish Remote Controls Live to sync.',
+      'success'
+    );
+  };
+
+  const handleUpdateRemoteApp = (nextProfile: RemoteAppProfile) => {
+    const nowIso = new Date().toISOString();
+    setRemoteControls((prev) => ({
+      ...prev,
+      updatedAt: nowIso,
+      apps: {
+        ...prev.apps,
+        [nextProfile.id]: { ...nextProfile, updatedAt: nowIso },
+      },
+    }));
+  };
+
+  const handleDeleteRemoteApp = (id: string) => {
+    if (id === DEFAULT_HAVYN_AI_PROFILE.id) return;
+    const removedName = remoteControls.apps[id]?.name || id;
+    setRemoteControls((prev) => {
+      const nextApps = { ...prev.apps };
+      delete nextApps[id];
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        apps: nextApps,
+      };
+    });
+    setActiveRemoteAppId(null);
+    showNotice(`Removed ${removedName}`, 'Publish Remote Controls Live to update GitHub.', 'info');
+  };
+
+  const handlePublishRemoteControlsLive = async () => {
+    if (!githubConfig.token.trim()) {
+      setSyncExpanded(true);
+      setRemoteSyncStatus({
+        kind: 'error',
+        message: 'Add and save your GitHub Personal Access Token in Sync Settings below first.',
+      });
+      return;
+    }
+
+    const payloadToCommit: RemoteControlsPayload = {
+      ...remoteControls,
+      updatedAt: new Date().toISOString(),
+    };
+
+    setRemoteSyncStatus({ kind: 'syncing', message: 'Publishing public/app-controls.json...' });
+    try {
+      const result = await publishRemoteControlsToGithub(githubConfig, payloadToCommit);
+      setRemoteControls(payloadToCommit);
+      setRemoteSyncStatus({
+        kind: 'success',
+        message: 'Remote Controls published live to public/app-controls.json!',
+        commitUrl: result.commitUrl,
+      });
+      showNotice(
+        'Remote Controls Live!',
+        'Committed public/app-controls.json to GitHub.',
+        'success'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to publish public/app-controls.json.';
+      setRemoteSyncStatus({ kind: 'error', message: msg });
+      setSyncExpanded(true);
+      showNotice('Remote publish failed', msg, 'info');
+    }
   };
 
   const handleUnlockSpecificApp = async (enteredPassword: string) => {
@@ -553,133 +708,177 @@ export default function App() {
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.24 }}
                   >
-                    <div className="havyn-glass-vault mb-4 flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-                      <div className="space-y-1">
-                        <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-red-700 dark:text-amber-300">
-                          <ShieldAlert className="h-3.5 w-3.5" />
-                          Master Admin Panel
-                        </div>
-                        <h1 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-2xl">
-                          Private Releases &amp; Live Admin
-                        </h1>
-                        <p className="max-w-lg text-xs text-slate-600 dark:text-zinc-300 sm:text-sm">
-                          Publish public or password-locked apps with AES-GCM encrypted APK URLs, edit builds, and push live to GitHub.
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={handlePublishLive}
-                          disabled={syncStatus.kind === 'syncing'}
-                          className="havyn-cta-vault inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-all disabled:opacity-70"
-                        >
-                          {syncStatus.kind === 'syncing' ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <CloudUpload className="h-4 w-4" />
-                          )}
-                          {syncStatus.kind === 'syncing'
-                            ? 'Syncing...'
-                            : 'Publish Changes Live'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingApp(null);
-                            setAdminDrawerOpen(true);
-                          }}
-                          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/25 bg-white/75 px-4 text-xs font-semibold text-red-800 whitespace-nowrap transition-colors hover:bg-white dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/20"
-                        >
-                          <Plus className="h-4 w-4" />
-                          Publish New App
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleCopyConfigQuick}
-                          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/20 bg-white/65 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-black/40 dark:text-zinc-200 dark:hover:bg-black/60"
-                        >
-                          {copiedConfigHeader ? (
-                            <Check className="h-3.5 w-3.5" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
-                          Copy JSON
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleExitAdmin}
-                          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/70 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1] dark:hover:text-white"
-                        >
-                          <Lock className="h-3.5 w-3.5" />
-                          Exit Admin
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="mb-4 rounded-2xl border border-red-500/20 bg-white/65 p-4 backdrop-blur-xl dark:border-amber-400/20 dark:bg-[#111115]/75">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-2">
-                          <Megaphone className="h-4 w-4 text-red-700 dark:text-amber-300" />
-                          <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                            Store Notice Banner
-                          </span>
-                          <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-400">
-                            (Zero layout shift when off)
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={notice.enabled}
-                          onClick={() =>
-                            setNotice((prev) => ({ ...prev, enabled: !prev.enabled }))
-                          }
-                          className={`inline-flex h-7 w-fit cursor-pointer items-center gap-2 rounded-full border px-3 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors ${
-                            notice.enabled
-                              ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200'
-                              : 'border-slate-900/12 bg-slate-900/[0.04] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
-                          }`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              notice.enabled
-                                ? 'bg-emerald-500 dark:bg-emerald-400'
-                                : 'bg-slate-400 dark:bg-zinc-500'
-                            }`}
-                          />
-                          {notice.enabled ? 'Enabled' : 'Disabled'}
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        maxLength={140}
-                        value={notice.text}
-                        onChange={(e) =>
-                          setNotice((prev) => ({ ...prev, text: e.target.value }))
-                        }
-                        placeholder="Short announcement shown above the search bar..."
-                        className="mt-3 h-10 w-full rounded-xl border border-slate-900/12 bg-white/80 px-3.5 text-xs text-slate-950 placeholder:text-slate-400 outline-none focus:border-red-500/50 dark:border-white/12 dark:bg-black/45 dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-amber-300/55"
-                      />
-                    </div>
-
-                    <GithubSyncPanel
-                      config={githubConfig}
-                      expanded={syncExpanded}
-                      status={syncStatus}
-                      onToggleExpanded={() => setSyncExpanded((prev) => !prev)}
-                      onConfigChange={(next) => {
-                        setGithubConfig(next);
-                        if (syncStatus.kind === 'error') {
-                          setSyncStatus({ kind: 'idle' });
-                        }
+                    <RemoteControlHubBar
+                      profiles={remoteProfileList}
+                      activeAppId={activeRemoteAppId}
+                      onSelectApp={(id) => {
+                        setActiveRemoteAppId(id);
+                        setRemoteSyncStatus({ kind: 'idle' });
                       }}
-                      onNotify={showNotice}
+                      onOpenCreate={() => setCreatePanelOpen(true)}
                     />
+
+                    {activeRemoteProfile ? (
+                      <>
+                        <RemoteAppControlView
+                          profile={activeRemoteProfile}
+                          syncStatus={remoteSyncStatus}
+                          onBack={() => {
+                            setActiveRemoteAppId(null);
+                            setRemoteSyncStatus({ kind: 'idle' });
+                          }}
+                          onUpdateProfile={handleUpdateRemoteApp}
+                          onDeleteProfile={handleDeleteRemoteApp}
+                          onPublishControlsLive={handlePublishRemoteControlsLive}
+                          onNotify={showNotice}
+                        />
+                        <div className="mt-4">
+                          <GithubSyncPanel
+                            config={githubConfig}
+                            expanded={syncExpanded}
+                            status={remoteSyncStatus}
+                            onToggleExpanded={() => setSyncExpanded((prev) => !prev)}
+                            onConfigChange={(next) => {
+                              setGithubConfig(next);
+                              if (remoteSyncStatus.kind === 'error') {
+                                setRemoteSyncStatus({ kind: 'idle' });
+                              }
+                            }}
+                            onNotify={showNotice}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="havyn-glass-vault mb-4 flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                          <div className="space-y-1">
+                            <div className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-red-700 dark:text-amber-300">
+                              <ShieldAlert className="h-3.5 w-3.5" />
+                              Master Admin Panel
+                            </div>
+                            <h1 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-2xl">
+                              Private Releases &amp; Live Admin
+                            </h1>
+                            <p className="max-w-lg text-xs text-slate-600 dark:text-zinc-300 sm:text-sm">
+                              Publish public or password-locked apps with AES-GCM encrypted APK URLs, edit builds, and push live to GitHub.
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={handlePublishLive}
+                              disabled={syncStatus.kind === 'syncing'}
+                              className="havyn-cta-vault inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-all disabled:opacity-70"
+                            >
+                              {syncStatus.kind === 'syncing' ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <CloudUpload className="h-4 w-4" />
+                              )}
+                              {syncStatus.kind === 'syncing'
+                                ? 'Syncing...'
+                                : 'Publish Changes Live'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingApp(null);
+                                setAdminDrawerOpen(true);
+                              }}
+                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/25 bg-white/75 px-4 text-xs font-semibold text-red-800 whitespace-nowrap transition-colors hover:bg-white dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/20"
+                            >
+                              <Plus className="h-4 w-4" />
+                              Publish New App
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={handleCopyConfigQuick}
+                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/20 bg-white/65 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-black/40 dark:text-zinc-200 dark:hover:bg-black/60"
+                            >
+                              {copiedConfigHeader ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              Copy JSON
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={handleExitAdmin}
+                              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/70 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1] dark:hover:text-white"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              Exit Admin
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mb-4 rounded-2xl border border-red-500/20 bg-white/65 p-4 backdrop-blur-xl dark:border-amber-400/20 dark:bg-[#111115]/75">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-center gap-2">
+                              <Megaphone className="h-4 w-4 text-red-700 dark:text-amber-300" />
+                              <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                                Store Notice Banner
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+                                (Zero layout shift when off)
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={notice.enabled}
+                              onClick={() =>
+                                setNotice((prev) => ({ ...prev, enabled: !prev.enabled }))
+                              }
+                              className={`inline-flex h-7 w-fit cursor-pointer items-center gap-2 rounded-full border px-3 font-mono text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                                notice.enabled
+                                  ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                  : 'border-slate-900/12 bg-slate-900/[0.04] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  notice.enabled
+                                    ? 'bg-emerald-500 dark:bg-emerald-400'
+                                    : 'bg-slate-400 dark:bg-zinc-500'
+                                }`}
+                              />
+                              {notice.enabled ? 'Enabled' : 'Disabled'}
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={140}
+                            value={notice.text}
+                            onChange={(e) =>
+                              setNotice((prev) => ({ ...prev, text: e.target.value }))
+                            }
+                            placeholder="Short announcement shown above the search bar..."
+                            className="mt-3 h-10 w-full rounded-xl border border-slate-900/12 bg-white/80 px-3.5 text-xs text-slate-950 placeholder:text-slate-400 outline-none focus:border-red-500/50 dark:border-white/12 dark:bg-black/45 dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-amber-300/55"
+                          />
+                        </div>
+
+                        <GithubSyncPanel
+                          config={githubConfig}
+                          expanded={syncExpanded}
+                          status={syncStatus}
+                          onToggleExpanded={() => setSyncExpanded((prev) => !prev)}
+                          onConfigChange={(next) => {
+                            setGithubConfig(next);
+                            if (syncStatus.kind === 'error') {
+                              setSyncStatus({ kind: 'idle' });
+                            }
+                          }}
+                          onNotify={showNotice}
+                        />
+                      </>
+                    )}
                   </motion.div>
                 ) : viewMode === 'hidden' ? (
                   <motion.div
@@ -746,6 +945,9 @@ export default function App() {
                 </motion.div>
               )}
 
+              {/* Search, Category Filters & App Cards (hidden while viewing a dedicated Remote Control panel) */}
+              {!activeRemoteProfile && (
+                <>
               {/* Search & Interactive Category Filters (including Games) */}
               <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative w-full sm:max-w-xs">
@@ -954,6 +1156,8 @@ export default function App() {
                   </div>
                 </div>
               )}
+                </>
+              )}
             </section>
           </main>
 
@@ -1056,6 +1260,14 @@ export default function App() {
           onSaveApp={handleSaveApp}
           onResetDefaults={handleResetDefaults}
           onNotify={(msg) => showNotice(msg, undefined, 'success')}
+        />
+
+        <CreateRemoteAppModal
+          open={createPanelOpen}
+          existingIds={Object.keys(remoteControls.apps)}
+          onClose={() => setCreatePanelOpen(false)}
+          onCreate={handleCreateRemoteApp}
+          onNotify={showNotice}
         />
 
         <DownloadToast toast={toast} onDismiss={() => setToast(null)} />

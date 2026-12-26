@@ -68,14 +68,15 @@ function encodeUtf8ToBase64(text: string): string {
   return btoa(binary);
 }
 
-export async function publishAppsToGithub(
+export async function publishJsonFileToGithub(
   config: GithubSyncConfig,
-  apps: HavynApp[],
-  notice?: { enabled: boolean; text: string }
+  filePath: string,
+  formattedJson: string,
+  commitMessage: string
 ): Promise<{ commitUrl?: string }> {
   const owner = config.owner.trim();
   const repo = config.repo.trim();
-  const path = config.path.trim().replace(/^\/+/, '');
+  const path = filePath.trim().replace(/^\/+/, '');
   const branch = config.branch.trim() || 'main';
   const token = config.token.trim();
 
@@ -126,17 +127,9 @@ export async function publishAppsToGithub(
     throw new Error(`Failed to fetch existing file SHA (${getRes.status})${detail}`);
   }
 
-  // Step 2: Commit updated public/apps.json via PUT
-  const catalogEnvelope = {
-    notice: {
-      enabled: Boolean(notice?.enabled),
-      text: (notice?.text || '').trim(),
-    },
-    apps,
-  };
-  const formattedJson = `${JSON.stringify(catalogEnvelope, null, 2)}\n`;
+  // Step 2: Commit updated JSON via PUT
   const payload: Record<string, unknown> = {
-    message: `chore: publish Havyn Store catalog (${new Date().toISOString().slice(0, 19)}Z)`,
+    message: commitMessage,
     content: encodeUtf8ToBase64(formattedJson),
     branch,
   };
@@ -166,3 +159,38 @@ export async function publishAppsToGithub(
   const result = (await putRes.json()) as { commit?: { html_url?: string } };
   return { commitUrl: result.commit?.html_url };
 }
+
+export async function publishAppsToGithub(
+  config: GithubSyncConfig,
+  apps: HavynApp[],
+  notice?: { enabled: boolean; text: string }
+): Promise<{ commitUrl?: string }> {
+  const catalogEnvelope = {
+    notice: {
+      enabled: Boolean(notice?.enabled),
+      text: (notice?.text || '').trim(),
+    },
+    apps,
+  };
+  const formattedJson = `${JSON.stringify(catalogEnvelope, null, 2)}\n`;
+  return publishJsonFileToGithub(
+    config,
+    config.path,
+    formattedJson,
+    `chore: publish Havyn Store catalog (${new Date().toISOString().slice(0, 19)}Z)`
+  );
+}
+
+export async function publishRemoteControlsToGithub(
+  config: GithubSyncConfig,
+  remoteControls: unknown
+): Promise<{ commitUrl?: string }> {
+  const formattedJson = `${JSON.stringify(remoteControls, null, 2)}\n`;
+  return publishJsonFileToGithub(
+    config,
+    'public/app-controls.json',
+    formattedJson,
+    `chore: publish remote app controls (${new Date().toISOString().slice(0, 19)}Z)`
+  );
+}
+

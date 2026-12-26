@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-26T00:00:00.000Z",
+  "apps": {
+    "havyn-ai": {
+      "id": "havyn-ai",
+      "name": "Havyn AI",
+      "ntfyTopic": "havyn-ai-registry-hasib",
+      "modules": [
+        "killSwitch",
+        "banSystem",
+        "userRegistry",
+        "directPopup",
+        "noticeBanner"
+      ],
+      "appEnabled": true,
+      "maintenanceMessage": "Havyn AI is undergoing brief scheduled maintenance. Please try again shortly.",
+      "noticeBanner": {
+        "enabled": false,
+        "text": ""
+      },
+      "bans": [],
+      "popups": [],
+      "customToggles": [],
+      "updatedAt": "2026-12-26T00:00:00.000Z"
+    }
+  }
+}

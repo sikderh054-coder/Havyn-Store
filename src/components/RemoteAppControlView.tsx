@@ -1,0 +1,1075 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  ArrowLeft,
+  CloudUpload,
+  Loader2,
+  Power,
+  Megaphone,
+  MessageSquareWarning,
+  Users,
+  Ban,
+  RefreshCw,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
+  Trash2,
+  Plus,
+  Sparkles,
+  ExternalLink,
+  Search,
+  Sliders,
+  ShieldCheck,
+  AlertTriangle,
+} from 'lucide-react';
+import {
+  NtfyRegistryUser,
+  RemoteAppProfile,
+  RemoteBanRecord,
+  RemoteDirectPopup,
+} from '../types/remoteControl';
+import {
+  buildAiStudioConnectPrompt,
+  fetchNtfyRegistryUsers,
+  formatRemainingCountdown,
+  maskApiKey,
+  sanitizeSlug,
+} from '../data/remoteControls';
+import { sanitizeImageUrl } from '../utils/sanitize';
+import { SyncStatusState } from './GithubSyncPanel';
+import { BanUserModal } from './BanUserModal';
+
+interface RemoteAppControlViewProps {
+  profile: RemoteAppProfile;
+  syncStatus: SyncStatusState;
+  onBack: () => void;
+  onUpdateProfile: (next: RemoteAppProfile) => void;
+  onDeleteProfile?: (id: string) => void;
+  onPublishControlsLive: () => void;
+  onNotify: (title: string, subtitle?: string, kind?: 'success' | 'info') => void;
+}
+
+export function RemoteAppControlView({
+  profile,
+  syncStatus,
+  onBack,
+  onUpdateProfile,
+  onDeleteProfile,
+  onPublishControlsLive,
+  onNotify,
+}: RemoteAppControlViewProps) {
+  const [registryUsers, setRegistryUsers] = useState<NtfyRegistryUser[]>([]);
+  const [registryLoading, setRegistryLoading] = useState(false);
+  const [registryError, setRegistryError] = useState('');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [userTab, setUserTab] = useState<'active' | 'banned'>('active');
+  const [userSearch, setUserSearch] = useState('');
+
+  // Track which API keys are temporarily revealed in UI
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  // Ban modal state
+  const [banModalOpen, setBanModalOpen] = useState(false);
+  const [banTargetUser, setBanTargetUser] = useState<NtfyRegistryUser | null>(null);
+
+  // Direct popup composer state
+  const [popupUserId, setPopupUserId] = useState('');
+  const [popupTitle, setPopupTitle] = useState('Important Notice');
+  const [popupMessage, setPopupMessage] = useState('');
+  const [popupUrgent, setPopupUrgent] = useState(true);
+
+  // Custom feature toggle composer state
+  const [newToggleKey, setNewToggleKey] = useState('');
+  const [newToggleLabel, setNewToggleLabel] = useState('');
+
+  // Live 1s clock for ban countdown timers
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const hasKillSwitch = profile.modules.includes('killSwitch');
+  const hasNoticeBanner = profile.modules.includes('noticeBanner');
+  const hasDirectPopup = profile.modules.includes('directPopup');
+  const hasUserRegistry = profile.modules.includes('userRegistry');
+  const hasBanSystem = profile.modules.includes('banSystem');
+  const hasCustomToggles = profile.modules.includes('customToggles');
+
+  const safeIcon = sanitizeImageUrl(profile.iconUrl);
+  const isDefaultAi = profile.id === 'havyn-ai';
+
+  const loadRegistry = useCallback(async () => {
+    if (!hasUserRegistry || !profile.ntfyTopic) {
+      setRegistryUsers([]);
+      setRegistryError('');
+      return;
+    }
+    setRegistryLoading(true);
+    setRegistryError('');
+    try {
+      const users = await fetchNtfyRegistryUsers(profile.ntfyTopic);
+      setRegistryUsers(users);
+      setLastSyncedAt(Date.now());
+    } catch (err) {
+      setRegistryError(
+        err instanceof Error ? err.message : 'Unable to fetch ntfy registry right now.'
+      );
+    } finally {
+      setRegistryLoading(false);
+    }
+  }, [hasUserRegistry, profile.ntfyTopic]);
+
+  useEffect(() => {
+    setRevealedKeys({});
+    setUserTab('active');
+    setUserSearch('');
+    setPopupUserId('');
+    loadRegistry();
+  }, [profile.id, loadRegistry]);
+
+  // Helper to check if a userId is currently banned
+  const activeBanIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const ban of profile.bans) {
+      if (ban.expiresAt === null || ban.expiresAt > nowMs) {
+        set.add(ban.userId.toLowerCase());
+      }
+    }
+    return set;
+  }, [profile.bans, nowMs]);
+
+  const activeUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return registryUsers.filter((u) => {
+      if (activeBanIds.has(u.userId.toLowerCase())) return false;
+      if (!q) return true;
+      return (
+        u.name.toLowerCase().includes(q) ||
+        u.userId.toLowerCase().includes(q) ||
+        u.deviceId.toLowerCase().includes(q)
+      );
+    });
+  }, [registryUsers, activeBanIds, userSearch]);
+
+  const bannedRecords = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return [...profile.bans]
+      .sort((a, b) => b.bannedAt - a.bannedAt)
+      .filter((b) => {
+        if (!q) return true;
+        return (
+          b.userId.toLowerCase().includes(q) ||
+          (b.userName || '').toLowerCase().includes(q) ||
+          b.reason.toLowerCase().includes(q)
+        );
+      });
+  }, [profile.bans, userSearch]);
+
+  const handleCopyPrompt = async () => {
+    const prompt = buildAiStudioConnectPrompt(profile);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopiedPrompt(true);
+      onNotify(
+        'Connect prompt copied!',
+        `Tailored prompt for ${profile.name} (${profile.id}) is ready to paste.`,
+        'success'
+      );
+      window.setTimeout(() => setCopiedPrompt(false), 2000);
+    } catch {
+      onNotify('Clipboard unavailable', 'Could not copy automatically.', 'info');
+    }
+  };
+
+  const handleCopyKey = async (userId: string, apiKey: string) => {
+    if (!apiKey) return;
+    try {
+      await navigator.clipboard.writeText(apiKey);
+      setCopiedKeyId(userId);
+      onNotify('API key copied', `Copied key for ${userId}.`, 'success');
+      window.setTimeout(() => setCopiedKeyId(null), 1800);
+    } catch {
+      onNotify('Clipboard unavailable', 'Could not copy key.', 'info');
+    }
+  };
+
+  const handleConfirmBan = (record: RemoteBanRecord) => {
+    const nextBans = [
+      record,
+      ...profile.bans.filter((b) => b.userId.toLowerCase() !== record.userId.toLowerCase()),
+    ];
+    onUpdateProfile({
+      ...profile,
+      bans: nextBans,
+      updatedAt: new Date().toISOString(),
+    });
+    setUserTab('banned');
+    onNotify(
+      `Banned ${record.userName || record.userId}`,
+      record.expiresAt === null
+        ? 'Permanent ban queued. Publish Live to enforce.'
+        : 'Temporary ban queued with countdown. Publish Live to enforce.',
+      'info'
+    );
+  };
+
+  const handleUnban = (userId: string) => {
+    onUpdateProfile({
+      ...profile,
+      bans: profile.bans.filter((b) => b.userId !== userId),
+      updatedAt: new Date().toISOString(),
+    });
+    onNotify(`Unbanned ${userId}`, 'Publish Remote Controls Live to sync.', 'success');
+  };
+
+  const handleSendPopup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetId = popupUserId.trim();
+    const msg = popupMessage.trim();
+    if (!targetId || !msg) {
+      onNotify('Target ID and message required', 'Enter a userId like HVN-XXXX and popup text.', 'info');
+      return;
+    }
+
+    const nextPopup: RemoteDirectPopup = {
+      id: `pop-${Date.now().toString(36)}`,
+      userId: targetId,
+      title: popupTitle.trim() || 'Admin Warning',
+      message: msg,
+      sentAt: Date.now(),
+      urgent: popupUrgent,
+    };
+
+    onUpdateProfile({
+      ...profile,
+      popups: [nextPopup, ...profile.popups].slice(0, 50),
+      updatedAt: new Date().toISOString(),
+    });
+    setPopupMessage('');
+    onNotify(
+      `Popup queued for ${targetId}`,
+      'Click "Publish Remote Controls Live" to deliver.',
+      'success'
+    );
+  };
+
+  const handleRemovePopup = (popupId: string) => {
+    onUpdateProfile({
+      ...profile,
+      popups: profile.popups.filter((p) => p.id !== popupId),
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  const handleAddCustomToggle = (e: React.FormEvent) => {
+    e.preventDefault();
+    const key = sanitizeSlug(newToggleKey);
+    const label = newToggleLabel.trim() || newToggleKey.trim();
+    if (!key || !label) return;
+    if (profile.customToggles.some((t) => t.key === key)) {
+      onNotify('Duplicate toggle key', `Key "${key}" already exists.`, 'info');
+      return;
+    }
+    onUpdateProfile({
+      ...profile,
+      customToggles: [...profile.customToggles, { key, label, enabled: false }],
+      updatedAt: new Date().toISOString(),
+    });
+    setNewToggleKey('');
+    setNewToggleLabel('');
+  };
+
+  const inputClass =
+    'h-10 w-full rounded-xl border border-slate-900/12 bg-white/80 px-3.5 text-xs text-slate-950 placeholder:text-slate-400 outline-none focus:border-red-500/50 dark:border-white/12 dark:bg-black/45 dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-amber-300/55';
+
+  return (
+    <motion.div
+      key={`remote-view-${profile.id}`}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      className="space-y-4"
+    >
+      {/* Dedicated App Header */}
+      <div className="havyn-glass-vault rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-4">
+            <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-amber-500/45 shadow-[0_0_24px_-6px_rgba(245,158,11,0.5)]">
+              {safeIcon ? (
+                <img
+                  src={safeIcon}
+                  alt={profile.name}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : isDefaultAi ? (
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-indigo-500 via-violet-600 to-fuchsia-600 text-white">
+                  <Sparkles className="h-6 w-6" />
+                </div>
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-700 to-slate-950 text-lg font-bold text-white">
+                  {profile.name.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-2xl">
+                  {profile.name}
+                </h2>
+                <span className="rounded-full border border-red-500/20 bg-white/75 px-2.5 py-0.5 font-mono text-[10px] font-medium text-red-800 dark:border-amber-400/25 dark:bg-black/45 dark:text-amber-200">
+                  {profile.id}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-medium uppercase ${
+                    profile.appEnabled
+                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-red-500/20 text-red-800 dark:text-red-300'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      profile.appEnabled ? 'bg-emerald-500' : 'bg-red-500'
+                    }`}
+                  />
+                  {profile.appEnabled ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              <p className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                {profile.ntfyTopic
+                  ? `Registry: ntfy.sh/${profile.ntfyTopic}`
+                  : 'Target file: public/app-controls.json'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/75 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.1]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Store Manager
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyPrompt}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/20 bg-white/70 px-3.5 text-xs font-medium text-slate-800 whitespace-nowrap transition-colors hover:bg-white dark:border-white/14 dark:bg-black/40 dark:text-zinc-200 dark:hover:bg-black/60"
+            >
+              {copiedPrompt ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              {copiedPrompt ? 'Prompt Copied!' : 'Copy Prompt'}
+            </button>
+
+            {onDeleteProfile && !isDefaultAi && (
+              <button
+                type="button"
+                onClick={() => onDeleteProfile(profile.id)}
+                title="Delete this custom panel"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-red-500/25 bg-red-500/10 text-red-700 transition-colors hover:bg-red-500/20 dark:border-red-400/25 dark:text-red-300"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onPublishControlsLive}
+              disabled={syncStatus.kind === 'syncing'}
+              className="havyn-cta-vault inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap shadow-[0_0_24px_-6px_rgba(245,158,11,0.55)] transition-all disabled:opacity-70"
+            >
+              {syncStatus.kind === 'syncing' ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CloudUpload className="h-4 w-4" />
+              )}
+              {syncStatus.kind === 'syncing'
+                ? 'Publishing...'
+                : 'Publish Remote Controls Live'}
+            </button>
+          </div>
+        </div>
+
+        {syncStatus.kind !== 'idle' && (
+          <div
+            className={`mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
+              syncStatus.kind === 'success'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
+                : syncStatus.kind === 'error'
+                  ? 'border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-200'
+                  : 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+            }`}
+          >
+            <span>{syncStatus.message}</span>
+            {syncStatus.kind === 'success' && syncStatus.commitUrl && (
+              <a
+                href={syncStatus.commitUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-[11px] underline underline-offset-2"
+              >
+                View Commit <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Controls Grid (ONLY renders modules enabled for this app) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {hasKillSwitch && (
+          <div className="rounded-3xl border border-slate-900/10 bg-white/70 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#111115]/75">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                    profile.appEnabled
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-red-500/20 text-red-700 dark:text-red-300'
+                  }`}
+                >
+                  <Power className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-950 dark:text-white">
+                    Master App Kill-Switch
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Instantly enable or lock access for all users
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={profile.appEnabled}
+                onClick={() =>
+                  onUpdateProfile({
+                    ...profile,
+                    appEnabled: !profile.appEnabled,
+                    updatedAt: new Date().toISOString(),
+                  })
+                }
+                className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+                  profile.appEnabled
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                    : 'border-red-500/40 bg-red-600 text-white'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    profile.appEnabled ? 'bg-emerald-500' : 'bg-white'
+                  }`}
+                />
+                {profile.appEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-medium text-slate-600 dark:text-zinc-400">
+                Maintenance Message (shown when OFF)
+              </label>
+              <input
+                type="text"
+                maxLength={220}
+                value={profile.maintenanceMessage}
+                onChange={(e) =>
+                  onUpdateProfile({
+                    ...profile,
+                    maintenanceMessage: e.target.value,
+                    updatedAt: new Date().toISOString(),
+                  })
+                }
+                placeholder="Maintenance message shown inside the app..."
+                className={inputClass}
+              />
+            </div>
+          </div>
+        )}
+
+        {hasNoticeBanner && (
+          <div className="rounded-3xl border border-slate-900/10 bg-white/70 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#111115]/75">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                  <Megaphone className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-950 dark:text-white">
+                    Global Notice Banner
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Broadcast message shown across {profile.name}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={profile.noticeBanner.enabled}
+                onClick={() =>
+                  onUpdateProfile({
+                    ...profile,
+                    noticeBanner: {
+                      ...profile.noticeBanner,
+                      enabled: !profile.noticeBanner.enabled,
+                    },
+                    updatedAt: new Date().toISOString(),
+                  })
+                }
+                className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3.5 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+                  profile.noticeBanner.enabled
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                    : 'border-slate-900/12 bg-slate-900/[0.05] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                }`}
+              >
+                {profile.noticeBanner.enabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-medium text-slate-600 dark:text-zinc-400">
+                Banner Text
+              </label>
+              <input
+                type="text"
+                maxLength={180}
+                value={profile.noticeBanner.text}
+                onChange={(e) =>
+                  onUpdateProfile({
+                    ...profile,
+                    noticeBanner: {
+                      ...profile.noticeBanner,
+                      text: e.target.value,
+                    },
+                    updatedAt: new Date().toISOString(),
+                  })
+                }
+                placeholder={`Announcement inside ${profile.name}...`}
+                className={inputClass}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Direct Warning / Urgent Popup */}
+      {hasDirectPopup && (
+        <div className="rounded-3xl border border-slate-900/10 bg-white/70 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#111115]/75">
+          <div className="mb-3.5 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-500/15 text-red-700 dark:text-red-300">
+              <MessageSquareWarning className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-950 dark:text-white">
+                Direct Warning / Urgent Popup
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                Target any specific userId (e.g. HVN-XXXX) with a direct popup alert
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSendPopup} className="space-y-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <input
+                type="text"
+                value={popupUserId}
+                onChange={(e) => setPopupUserId(e.target.value)}
+                placeholder="Target User ID (HVN-XXXX)"
+                className={`${inputClass} font-mono`}
+              />
+              <input
+                type="text"
+                maxLength={80}
+                value={popupTitle}
+                onChange={(e) => setPopupTitle(e.target.value)}
+                placeholder="Popup Title"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                role="switch"
+                aria-checked={popupUrgent}
+                onClick={() => setPopupUrgent((u) => !u)}
+                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                  popupUrgent
+                    ? 'border-red-500/35 bg-red-500/15 text-red-800 dark:text-red-200'
+                    : 'border-slate-900/12 bg-white/75 text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                }`}
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {popupUrgent ? 'Urgent Warning' : 'Standard Notice'}
+              </button>
+            </div>
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <input
+                type="text"
+                maxLength={280}
+                value={popupMessage}
+                onChange={(e) => setPopupMessage(e.target.value)}
+                placeholder="Write popup message delivered to that specific user..."
+                className={`${inputClass} flex-1`}
+              />
+              <button
+                type="submit"
+                className="havyn-cta-vault inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-5 text-xs font-semibold whitespace-nowrap"
+              >
+                Send Popup
+              </button>
+            </div>
+          </form>
+
+          {profile.popups.length > 0 && (
+            <div className="mt-4 space-y-2 border-t border-slate-900/8 pt-3.5 dark:border-white/[0.07]">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                Queued Direct Popups ({profile.popups.length})
+              </div>
+              <div className="space-y-1.5">
+                {profile.popups.slice(0, 6).map((pop) => (
+                  <div
+                    key={pop.id}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-slate-900/8 bg-white/60 px-3 py-2 text-xs dark:border-white/[0.07] dark:bg-black/35"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[11px] font-semibold text-red-700 dark:text-amber-300">
+                          {pop.userId}
+                        </span>
+                        <span className="font-medium text-slate-900 dark:text-white">
+                          {pop.title}
+                        </span>
+                        {pop.urgent && (
+                          <span className="rounded bg-red-500/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-red-700 dark:text-red-300">
+                            Urgent
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-600 dark:text-zinc-400">
+                        {pop.message}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePopup(pop.id)}
+                      aria-label="Remove popup"
+                      className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Custom Feature Toggles Module */}
+      {hasCustomToggles && (
+        <div className="rounded-3xl border border-slate-900/10 bg-white/70 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#111115]/75">
+          <div className="mb-3.5 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+              <Sliders className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-950 dark:text-white">
+                Custom Feature Toggles
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                Manage custom boolean feature flags for {profile.name}
+              </p>
+            </div>
+          </div>
+
+          <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {profile.customToggles.map((toggle) => (
+              <div
+                key={toggle.key}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-slate-900/8 bg-white/60 px-3.5 py-2.5 dark:border-white/[0.08] dark:bg-black/35"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                    {toggle.label}
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+                    {toggle.key}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={toggle.enabled}
+                    onClick={() =>
+                      onUpdateProfile({
+                        ...profile,
+                        customToggles: profile.customToggles.map((t) =>
+                          t.key === toggle.key ? { ...t, enabled: !t.enabled } : t
+                        ),
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    className={`h-7 cursor-pointer rounded-full border px-2.5 font-mono text-[10px] font-semibold uppercase ${
+                      toggle.enabled
+                        ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                        : 'border-slate-900/12 bg-slate-900/[0.05] text-slate-600 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-400'
+                    }`}
+                  >
+                    {toggle.enabled ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateProfile({
+                        ...profile,
+                        customToggles: profile.customToggles.filter((t) => t.key !== toggle.key),
+                        updatedAt: new Date().toISOString(),
+                      })
+                    }
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-300"
+                    aria-label={`Delete ${toggle.label}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <form onSubmit={handleAddCustomToggle} className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={newToggleKey}
+              onChange={(e) => setNewToggleKey(e.target.value)}
+              placeholder="toggle-key"
+              className={`${inputClass} font-mono sm:max-w-[180px]`}
+            />
+            <input
+              type="text"
+              value={newToggleLabel}
+              onChange={(e) => setNewToggleLabel(e.target.value)}
+              placeholder="Feature display label"
+              className={`${inputClass} flex-1`}
+            />
+            <button
+              type="submit"
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-slate-900/14 bg-white/80 px-4 text-xs font-semibold text-slate-900 hover:bg-white dark:border-white/14 dark:bg-white/[0.06] dark:text-white"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Toggle
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Live Active Users Registry & Separate Banned Users Tab */}
+      {(hasUserRegistry || hasBanSystem) && (
+        <div className="rounded-3xl border border-slate-900/10 bg-white/70 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#111115]/75">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {/* Tabs: Active Users / Banned Users */}
+            <div className="inline-flex w-fit items-center gap-1 rounded-full border border-slate-900/10 bg-slate-900/[0.04] p-1 dark:border-white/10 dark:bg-black/40">
+              <button
+                type="button"
+                onClick={() => setUserTab('active')}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  userTab === 'active'
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-[#030305]'
+                    : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Active Users ({activeUsers.length})
+              </button>
+              {hasBanSystem && (
+                <button
+                  type="button"
+                  onClick={() => setUserTab('banned')}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                    userTab === 'banned'
+                      ? 'bg-red-600 text-white'
+                      : 'text-slate-600 hover:text-red-700 dark:text-zinc-400 dark:hover:text-red-300'
+                  }`}
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                  Banned Users ({profile.bans.length})
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Filter name or ID..."
+                  className="h-9 w-44 rounded-full border border-slate-900/12 bg-white/80 pl-8 pr-3 text-xs text-slate-950 outline-none focus:border-red-500/50 dark:border-white/12 dark:bg-black/45 dark:text-white"
+                />
+              </div>
+
+              {hasBanSystem && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBanTargetUser(null);
+                    setBanModalOpen(true);
+                  }}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-red-500/30 bg-red-500/10 px-3 text-xs font-semibold text-red-700 hover:bg-red-500/20 dark:text-red-300"
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                  Ban ID
+                </button>
+              )}
+
+              {hasUserRegistry && profile.ntfyTopic && (
+                <button
+                  type="button"
+                  onClick={loadRegistry}
+                  disabled={registryLoading}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 text-xs font-medium text-slate-800 hover:bg-white disabled:opacity-60 dark:border-white/12 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:bg-white/[0.1]"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${registryLoading ? 'animate-spin' : ''}`}
+                  />
+                  Refresh
+                </button>
+              )}
+            </div>
+          </div>
+
+          {lastSyncedAt && userTab === 'active' && (
+            <div className="mb-3 font-mono text-[10px] text-slate-500 dark:text-zinc-500">
+              Synced from ntfy.sh/{profile.ntfyTopic} at{' '}
+              {new Date(lastSyncedAt).toLocaleTimeString()}
+            </div>
+          )}
+
+          <AnimatePresence mode="wait">
+            {userTab === 'active' ? (
+              <motion.div
+                key="tab-active"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="space-y-2.5"
+              >
+                {registryError ? (
+                  <div className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-6 text-center text-xs text-red-700 dark:text-red-300">
+                    {registryError}
+                  </div>
+                ) : registryLoading && registryUsers.length === 0 ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500 dark:text-zinc-400">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Fetching live users from ntfy...
+                  </div>
+                ) : activeUsers.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-900/15 bg-white/40 px-4 py-10 text-center dark:border-white/12 dark:bg-black/25">
+                    <ShieldCheck className="mx-auto mb-2 h-6 w-6 text-slate-400 dark:text-zinc-500" />
+                    <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                      {profile.ntfyTopic
+                        ? 'No active users reported yet on this topic.'
+                        : 'No ntfy registry topic configured for this app.'}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-500">
+                      {profile.ntfyTopic
+                        ? `Users appear automatically after sending JSON heartbeats to ntfy.sh/${profile.ntfyTopic}.`
+                        : 'Use "Ban ID" to manually block a userId or API key.'}
+                    </p>
+                  </div>
+                ) : (
+                  activeUsers.map((user) => {
+                    const isRevealed = Boolean(revealedKeys[user.userId]);
+                    const isCopied = copiedKeyId === user.userId;
+                    return (
+                      <div
+                        key={user.userId}
+                        className="flex flex-col gap-3 rounded-2xl border border-slate-900/10 bg-white/75 p-4 dark:border-white/[0.08] dark:bg-black/35 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-slate-950 dark:text-white">
+                              {user.name}
+                            </span>
+                            <span className="rounded-md bg-slate-900/[0.06] px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700 dark:bg-white/[0.08] dark:text-amber-200">
+                              {user.userId}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+                              {user.deviceId}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-zinc-300">
+                            <span className="rounded-lg border border-slate-900/10 bg-slate-900/[0.03] px-2 py-1 dark:border-white/10 dark:bg-black/45">
+                              {isRevealed ? user.apiKey || 'No key' : maskApiKey(user.apiKey)}
+                            </span>
+                            {user.apiKey && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRevealedKeys((prev) => ({
+                                      ...prev,
+                                      [user.userId]: !prev[user.userId],
+                                    }))
+                                  }
+                                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-slate-900/10 bg-white/80 px-2 text-[10px] font-medium text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300"
+                                >
+                                  {isRevealed ? (
+                                    <EyeOff className="h-3 w-3" />
+                                  ) : (
+                                    <Eye className="h-3 w-3" />
+                                  )}
+                                  {isRevealed ? 'Hide' : 'Reveal'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyKey(user.userId, user.apiKey)}
+                                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-slate-900/10 bg-white/80 px-2 text-[10px] font-medium text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300"
+                                >
+                                  {isCopied ? (
+                                    <Check className="h-3 w-3 text-emerald-500" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
+                                  {isCopied ? 'Copied' : 'Copy'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {hasDirectPopup && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPopupUserId(user.userId);
+                                onNotify(
+                                  `Selected ${user.userId}`,
+                                  'Type your warning message in Direct Popup above.',
+                                  'info'
+                                );
+                              }}
+                              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/80 px-3 text-xs font-medium text-slate-800 hover:bg-white dark:border-white/12 dark:bg-white/[0.05] dark:text-zinc-200"
+                            >
+                              <MessageSquareWarning className="h-3.5 w-3.5" />
+                              Warn
+                            </button>
+                          )}
+                          {hasBanSystem && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBanTargetUser(user);
+                                setBanModalOpen(true);
+                              }}
+                              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-red-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-red-700"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              Ban
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </motion.div>
+            ) : (
+              <motion.div
+                key="tab-banned"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="space-y-2.5"
+              >
+                {bannedRecords.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-900/15 bg-white/40 px-4 py-10 text-center dark:border-white/12 dark:bg-black/25">
+                    <ShieldCheck className="mx-auto mb-2 h-6 w-6 text-emerald-500/75" />
+                    <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                      No users are currently banned.
+                    </div>
+                  </div>
+                ) : (
+                  bannedRecords.map((ban) => {
+                    const countdown = formatRemainingCountdown(ban.expiresAt, nowMs);
+                    const isExpired = countdown === 'Expired';
+                    const isPerm = ban.expiresAt === null;
+
+                    return (
+                      <div
+                        key={ban.userId}
+                        className="flex flex-col gap-3 rounded-2xl border border-red-500/20 bg-red-500/[0.045] p-4 dark:border-red-400/20 dark:bg-red-950/20 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-slate-950 dark:text-white">
+                              {ban.userName || ban.userId}
+                            </span>
+                            <span className="rounded-md bg-red-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-red-800 dark:text-red-200">
+                              {ban.userId}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tabular-nums ${
+                                isPerm
+                                  ? 'bg-red-600 text-white'
+                                  : isExpired
+                                    ? 'bg-slate-500/20 text-slate-700 dark:text-zinc-300'
+                                    : 'bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                              }`}
+                            >
+                              {isPerm ? 'Permanent Ban' : isExpired ? 'Expired' : `${countdown} left`}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-600 dark:text-zinc-300">
+                            Reason: <span className="font-medium">{ban.reason}</span>
+                          </div>
+                          {ban.apiKeyMasked && (
+                            <div className="font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+                              Key: {ban.apiKeyMasked}
+                            </div>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleUnban(ban.userId)}
+                          className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-4 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-500/22 dark:text-emerald-200"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Unban Now
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+
+      <BanUserModal
+        open={banModalOpen}
+        targetUser={banTargetUser}
+        onClose={() => setBanModalOpen(false)}
+        onConfirmBan={handleConfirmBan}
+      />
+    </motion.div>
+  );
+}
