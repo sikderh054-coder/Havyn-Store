@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-26T17:46:43.611Z",
+  "updatedAt": "2026-12-26T18:46:18.382Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -17,13 +17,13 @@
       "maintenanceMode": false,
       "maintenanceMessage": "Havyn AI is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
-        "enabled": true,
+        "enabled": false,
         "text": "Hello from hasib admin hi"
       },
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-26T17:46:43.528Z"
+      "updatedAt": "2026-12-26T18:46:06.167Z"
     }
   }
 }
