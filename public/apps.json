@@ -49,8 +49,6 @@
       "visibility": "public",
       "live": true,
       "featured": false,
-      "iconUrl": "/Havyn-Store/src/assets/images/havyn_calc_icon_1798193767112.jpg",
-      "bannerUrl": "/Havyn-Store/src/assets/images/havyn_calc_showcase_1798193768522.jpg",
       "specs": [
         "v1.0",
         "Native APK",
@@ -89,12 +87,10 @@
           "id": "calc-4",
           "title": "Obsidian Glass Architecture",
           "caption": "Crafted natively for crisp 120Hz OLED readability, zero background telemetry, and true offline execution.",
-          "type": "showcase-image",
-          "imageUrl": "/Havyn-Store/src/assets/images/havyn_calc_showcase_1798193768522.jpg"
+          "type": "showcase-image"
         }
       ],
-      "screenshots": [],
-      "icon": "/Havyn-Store/src/assets/images/havyn_calc_icon_1798193767112.jpg"
+      "screenshots": []
     },
     {
       "id": "havyn-cipher-tool",
@@ -107,8 +103,6 @@
       "visibility": "vault",
       "live": true,
       "featured": true,
-      "iconUrl": "/Havyn-Store/src/assets/images/havyn_cipher_icon_1798193768899.jpg",
-      "bannerUrl": "/Havyn-Store/src/assets/images/havyn_cipher_showcase_1798193769370.jpg",
       "specs": [
         "v1.0",
         "Vault Build",
@@ -141,12 +135,10 @@
           "id": "cipher-2",
           "title": "Zero-Network Security Module",
           "caption": "Distributed exclusively through Hidden Apps with stripped internet permissions and AES-GCM encrypted download URLs.",
-          "type": "showcase-image",
-          "imageUrl": "/Havyn-Store/src/assets/images/havyn_cipher_showcase_1798193769370.jpg"
+          "type": "showcase-image"
         }
       ],
-      "screenshots": [],
-      "icon": "/Havyn-Store/src/assets/images/havyn_cipher_icon_1798193768899.jpg"
+      "screenshots": []
     }
   ]
 }
