@@ -13,8 +13,8 @@
         "directPopup",
         "noticeBanner"
       ],
-      "appEnabled": false,
-      "maintenanceMode": true,
+      "appEnabled": true,
+      "maintenanceMode": false,
       "maintenanceMessage": "Havyn AI is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
         "enabled": true,
