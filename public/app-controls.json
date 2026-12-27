@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T07:50:09.888Z",
+  "updatedAt": "2026-12-27T08:33:22.033Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -23,7 +23,14 @@
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-27T07:50:07.558Z"
+      "updatedAt": "2026-12-27T08:33:16.628Z",
+      "appUpdate": {
+        "latestVersion": "v2.1",
+        "downloadUrl": "https://github.com/sikderh054-coder/Havyn-AI/releases/download/v1.0/Havyn-AI-v1.0.apk",
+        "releaseNotes": "New and faster  unlimited chat",
+        "forceUpdate": false,
+        "updatedAt": 1798360396628
+      }
     }
   }
 }
