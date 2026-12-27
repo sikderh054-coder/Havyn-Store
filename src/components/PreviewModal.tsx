@@ -94,13 +94,13 @@ export function PreviewModal({
             transition={{ type: 'spring', stiffness: 360, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
             className={`relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl ${
-              isVault ? 'havyn-glass-vault' : 'havyn-glass'
+              isVault ? 'havyn-glass-vault' : 'havyn-modal-glass'
             }`}
           >
             {/* Header */}
-            <div className="flex items-center justify-between gap-4 border-b border-slate-900/8 px-5 py-4 dark:border-white/[0.08] sm:px-6">
+            <div className="flex items-center justify-between gap-4 border-b border-black/[0.06] px-5 py-4 dark:border-white/[0.08] sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-900/12 bg-slate-900/[0.04] dark:border-white/12 dark:bg-black/50">
+                <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[22%] bg-[#F5F5F7] shadow-sm dark:bg-[#2C2C2E]">
                   {sanitizeImageUrl(app.icon || app.iconUrl) ? (
                     <img
                       src={sanitizeImageUrl(app.icon || app.iconUrl)!}
@@ -233,11 +233,11 @@ export function PreviewModal({
                 type="button"
                 onClick={() => onDownload(app)}
                 className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-full px-5 text-xs font-semibold transition-all ${
-                  isVault ? 'havyn-cta-vault' : 'havyn-cta-silver'
+                  isVault ? 'havyn-cta-vault' : 'havyn-cta-apple'
                 }`}
               >
                 <Download className="h-3.5 w-3.5" />
-                Download APK ({app.size})
+                Download ({app.size})
               </button>
             </div>
           </motion.div>

@@ -2,10 +2,11 @@ import {
   ControlModuleId,
   FirebaseRegistryUser,
   RemoteAppProfile,
+  RemoteAppUpdate,
   RemoteBanRecord,
   RemoteControlsPayload,
 } from '../types/remoteControl';
-import { sanitizeImageUrl } from '../utils/sanitize';
+import { sanitizeDownloadUrl, sanitizeImageUrl } from '../utils/sanitize';
 
 export const FIREBASE_RTDB_BASE_URL = 'https://havyn-db-default-rtdb.firebaseio.com';
 export const REMOTE_CONTROLS_STORAGE_KEY = 'havyn_remote_controls_v1';
@@ -144,6 +145,32 @@ function sanitizeBanRecord(raw: unknown): RemoteBanRecord | null {
   };
 }
 
+function sanitizeAppUpdate(raw: unknown): RemoteAppUpdate | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const latestVersion = typeof obj.latestVersion === 'string' ? obj.latestVersion.trim() : '';
+  const rawUrl = typeof obj.downloadUrl === 'string' ? obj.downloadUrl.trim() : '';
+  const downloadUrl = rawUrl ? sanitizeDownloadUrl(rawUrl) : '';
+  const releaseNotes = typeof obj.releaseNotes === 'string' ? obj.releaseNotes : '';
+  const forceUpdate = Boolean(obj.forceUpdate);
+  const updatedAt =
+    typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)
+      ? obj.updatedAt
+      : undefined;
+
+  if (!latestVersion && !downloadUrl && !releaseNotes && !forceUpdate) {
+    return undefined;
+  }
+
+  return {
+    latestVersion,
+    downloadUrl,
+    releaseNotes,
+    forceUpdate,
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+  };
+}
+
 export function sanitizeRemoteProfile(raw: unknown, fallbackId?: string): RemoteAppProfile | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -203,6 +230,8 @@ export function sanitizeRemoteProfile(raw: unknown, fallbackId?: string): Remote
     appEnabled = true;
   }
 
+  const appUpdate = sanitizeAppUpdate(obj.appUpdate);
+
   return {
     id,
     name,
@@ -220,6 +249,7 @@ export function sanitizeRemoteProfile(raw: unknown, fallbackId?: string): Remote
     bans,
     popups,
     customToggles,
+    ...(appUpdate ? { appUpdate } : {}),
     updatedAt:
       typeof obj.updatedAt === 'string' && obj.updatedAt
         ? obj.updatedAt
@@ -467,7 +497,17 @@ export async function publishAppControlsToFirebase(
   const url = `${FIREBASE_RTDB_BASE_URL}/controls/${encodeURIComponent(cleanAppId)}.json`;
   const appEnabled = Boolean(profile.appEnabled);
 
-  const body = {
+  const cleanUpdate = profile.appUpdate
+    ? {
+        latestVersion: (profile.appUpdate.latestVersion || '').trim(),
+        downloadUrl: sanitizeDownloadUrl(profile.appUpdate.downloadUrl || ''),
+        releaseNotes: (profile.appUpdate.releaseNotes || '').trim(),
+        forceUpdate: Boolean(profile.appUpdate.forceUpdate),
+        updatedAt: profile.appUpdate.updatedAt || Date.now(),
+      }
+    : undefined;
+
+  const body: Record<string, unknown> = {
     appEnabled,
     maintenanceMode: !appEnabled,
     maintenanceMessage: profile.maintenanceMessage || '',
@@ -480,6 +520,10 @@ export async function publishAppControlsToFirebase(
     customToggles: Array.isArray(profile.customToggles) ? profile.customToggles : [],
     updatedAt: Date.now(),
   };
+
+  if (cleanUpdate) {
+    body.appUpdate = cleanUpdate;
+  }
 
   const res = await fetch(url, {
     method: 'PUT',
@@ -556,6 +600,8 @@ export async function fetchAppControlsFromFirebase(
           ? obj.updatedAt
           : new Date().toISOString();
 
+    const appUpdate = sanitizeAppUpdate(obj.appUpdate);
+
     return {
       appEnabled,
       maintenanceMode: !appEnabled,
@@ -568,6 +614,7 @@ export async function fetchAppControlsFromFirebase(
       bans,
       popups,
       customToggles,
+      ...(appUpdate ? { appUpdate } : {}),
       updatedAt,
     };
   } catch (err) {
@@ -596,6 +643,7 @@ export function mergeFirebaseControlState(
     popups: firebaseData.popups !== undefined ? firebaseData.popups : base.popups,
     customToggles:
       firebaseData.customToggles !== undefined ? firebaseData.customToggles : base.customToggles,
+    appUpdate: firebaseData.appUpdate !== undefined ? firebaseData.appUpdate : base.appUpdate,
     updatedAt: firebaseData.updatedAt || base.updatedAt,
   };
 }

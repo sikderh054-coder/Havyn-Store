@@ -63,7 +63,7 @@ export function QrShareModal({ app, resolvedUrl, onClose, onDownload }: QrShareM
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
             className={`relative w-full max-w-sm overflow-hidden rounded-3xl p-6 text-center ${
-              isVault ? 'havyn-glass-vault' : 'havyn-glass'
+              isVault ? 'havyn-glass-vault' : 'havyn-modal-glass'
             }`}
           >
             <button
@@ -112,7 +112,7 @@ export function QrShareModal({ app, resolvedUrl, onClose, onDownload }: QrShareM
                 type="button"
                 onClick={() => onDownload(app)}
                 className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-all ${
-                  isVault ? 'havyn-cta-vault' : 'havyn-cta-silver'
+                  isVault ? 'havyn-cta-vault' : 'havyn-cta-apple'
                 }`}
               >
                 <Download className="h-3.5 w-3.5" />

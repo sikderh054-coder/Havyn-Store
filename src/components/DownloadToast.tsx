@@ -30,7 +30,7 @@ export function DownloadToast({ toast, onDismiss }: DownloadToastProps) {
           transition={{ type: 'spring', stiffness: 400, damping: 32 }}
           className="fixed bottom-18 left-1/2 z-50 w-[calc(100%-24px)] max-w-sm -translate-x-1/2 md:bottom-6 md:left-auto md:right-6 md:translate-x-0"
         >
-          <div className="havyn-glass overflow-hidden rounded-2xl p-3.5">
+          <div className="havyn-modal-glass overflow-hidden rounded-2xl p-3.5">
             <div className="flex items-start gap-3">
               <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-900/12 bg-slate-900/[0.06] text-slate-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
                 {toast.kind === 'download' && (toast.progress ?? 0) < 100 ? (

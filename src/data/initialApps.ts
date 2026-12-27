@@ -8,7 +8,7 @@ import {
 
 export const HAVYN_STORAGE_KEY = 'havyn_hub_apps_v2';
 export const HAVYN_NOTICE_KEY = 'havyn_store_notice_v1';
-export const HAVYN_THEME_KEY = 'havyn_theme_mode';
+export const HAVYN_THEME_KEY = 'havyn_theme_mode_v2';
 
 export const STUDIO_EMBLEM_URL = '/src/assets/images/hasib_studio_emblem_1798193768861.jpg';
 
@@ -247,9 +247,9 @@ export function resetStoredApps(): HavynApp[] {
 export function loadStoredTheme(): 'dark' | 'light' {
   try {
     const saved = window.localStorage.getItem(HAVYN_THEME_KEY);
-    return saved === 'light' ? 'light' : 'dark';
+    return saved === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 

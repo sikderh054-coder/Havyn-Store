@@ -152,7 +152,7 @@ export function PasscodeModal({
                 : { type: 'spring', stiffness: 360, damping: 32 }
             }
             onClick={(e) => e.stopPropagation()}
-            className="havyn-glass relative w-full max-w-sm overflow-hidden rounded-3xl p-6 sm:p-7"
+            className="havyn-modal-glass relative w-full max-w-sm overflow-hidden rounded-3xl p-6 sm:p-7"
           >
             {/* Top specular hairline */}
             <div

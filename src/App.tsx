@@ -124,7 +124,7 @@ export default function App() {
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#030305' : '#f3f5f8');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#000000' : '#FFFFFF');
     }
     saveStoredTheme(theme);
   }, [theme]);
@@ -716,7 +716,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative min-h-[100svh] bg-[#f3f5f8] text-slate-950 transition-colors duration-300 dark:bg-[#030305] dark:text-[#F5F7FA]">
+      <div className="relative min-h-[100svh] bg-white text-[#1D1D1F] transition-colors duration-300 dark:bg-black dark:text-[#F5F5F7]">
         <AmbientBackdrop vaultActive={isVaultAccent} theme={theme} />
 
         <div className="relative z-10 flex min-h-[100svh] flex-col">
@@ -728,8 +728,7 @@ export default function App() {
             onChangeView={handleChangeView}
           />
 
-          <main className="flex-1 pb-28 md:pb-16">
-            {/* Compact App Store / Hidden Apps / Master Admin catalog (NO large hero banner) */}
+          <main className="flex-1 pb-28 md:pb-20">
             <section
               id="catalog-sector"
               aria-label={
@@ -739,7 +738,7 @@ export default function App() {
                     ? 'Hidden Exclusive Apps'
                     : 'Public App Store'
               }
-              className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-9"
+              className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12"
             >
               <AnimatePresence mode="wait">
                 {viewMode === 'admin' ? (
@@ -958,32 +957,32 @@ export default function App() {
                 ) : (
                   <motion.div
                     key="public-header"
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.24 }}
-                    className="mb-5 flex flex-col gap-1 sm:mb-6"
+                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                    className="py-6 sm:py-10"
                   >
-                    <h1 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-2xl">
-                      App Store
+                    <h1 className="text-balance text-4xl font-bold tracking-[-0.03em] text-[#1D1D1F] dark:text-[#F5F5F7] sm:text-5xl lg:text-[54px] lg:leading-[1.06]">
+                      Havyn Store
                     </h1>
-                    <p className="text-sm text-slate-600 dark:text-zinc-400">
-                      Production-grade Android releases crafted by Hasib Shikder. Free of ads, tracking, and bloat.
+                    <p className="mt-3 max-w-xl text-base leading-relaxed text-[#6E6E73] dark:text-[#86868B] sm:text-xl">
+                      Pure intelligence and utility, crafted for you.
                     </p>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* Optional Live Notice Pill (renders nothing when disabled or empty) */}
+              {/* Optional Live Notice Banner (renders nothing when disabled or empty) */}
               {viewMode === 'store' && notice.enabled && notice.text.trim().length > 0 && (
                 <motion.div
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="mb-3.5 flex w-fit max-w-full items-center gap-2 rounded-full border border-slate-900/10 bg-white/70 px-3.5 py-1.5 text-xs text-slate-800 backdrop-blur-xl dark:border-white/12 dark:bg-white/[0.045] dark:text-zinc-200"
+                  className="mb-5 flex w-fit max-w-full items-center gap-2 rounded-full bg-[#F5F5F7] px-4 py-1.5 text-xs font-medium text-[#1D1D1F] shadow-sm dark:bg-[#1C1C1E] dark:text-[#F5F5F7]"
                 >
                   <span
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-300"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0071E3] dark:bg-[#0A84FF]"
                   />
                   <span className="truncate">{notice.text.trim()}</span>
                 </motion.div>
@@ -992,24 +991,24 @@ export default function App() {
               {/* Search, Category Filters & App Cards (hidden while viewing a dedicated Remote Control panel) */}
               {!activeRemoteProfile && (
                 <>
-              {/* Search & Interactive Category Filters (including Games) */}
-              <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              {/* Search & Interactive Category Filters */}
+              <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative w-full sm:max-w-xs">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-500" />
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#86868B]" />
                   <input
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={
                       viewMode === 'store'
-                        ? 'Search Havyn apps...'
-                        : 'Search hidden releases...'
+                        ? 'Search Havyn apps'
+                        : 'Search hidden releases'
                     }
                     aria-label="Search apps"
-                    className={`h-11 w-full rounded-full border pl-10 pr-9 text-sm text-slate-950 placeholder:text-slate-400 outline-none transition-colors dark:text-white dark:placeholder:text-zinc-500 ${
+                    className={`h-11 w-full rounded-full border pl-10 pr-9 text-sm text-[#1D1D1F] placeholder:text-[#86868B] outline-none transition-colors dark:text-[#F5F5F7] dark:placeholder:text-[#86868B] ${
                       isVaultAccent
-                        ? 'border-red-500/20 bg-white/70 focus:border-red-500/45 dark:border-amber-400/20 dark:bg-red-950/20 dark:focus:border-amber-400/50'
-                        : 'border-slate-900/12 bg-white/75 focus:border-slate-900/30 focus:bg-white dark:border-white/10 dark:bg-white/[0.035] dark:focus:border-white/28 dark:focus:bg-white/[0.055]'
+                        ? 'border-red-500/20 bg-white focus:border-red-500/45 dark:border-amber-400/20 dark:bg-[#1C1C1E] dark:focus:border-amber-400/50'
+                        : 'border-black/[0.04] bg-[#F5F5F7] focus:border-[#0071E3]/40 focus:bg-white focus:shadow-sm dark:border-white/[0.06] dark:bg-[#1C1C1E] dark:focus:border-[#0A84FF]/50 dark:focus:bg-[#2C2C2E]'
                     }`}
                   />
                   {searchQuery && (
@@ -1017,21 +1016,21 @@ export default function App() {
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="Clear search"
-                      className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+                      className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
 
-                {/* Category Filter Pills (All, Utilities, Tools, Security, Games) */}
+                {/* Category Filter Tabs */}
                 <div
                   role="tablist"
                   aria-label="Filter by category"
-                  className={`no-scrollbar flex items-center gap-1 overflow-x-auto rounded-full border p-1 ${
+                  className={`no-scrollbar flex items-center gap-1 overflow-x-auto rounded-full p-1 ${
                     isVaultAccent
-                      ? 'border-red-500/20 bg-white/60 dark:border-amber-400/18 dark:bg-red-950/20'
-                      : 'border-slate-900/10 bg-white/65 dark:border-white/10 dark:bg-white/[0.03]'
+                      ? 'border border-red-500/20 bg-white/80 dark:border-amber-400/18 dark:bg-[#1C1C1E]'
+                      : 'bg-[#F5F5F7] dark:bg-[#1C1C1E]'
                   }`}
                 >
                   {FILTER_CATEGORIES.map((category) => {
@@ -1043,22 +1042,22 @@ export default function App() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setSelectedCategory(category)}
-                        className={`relative h-9 cursor-pointer rounded-full px-3.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors sm:px-4 ${
+                        className={`relative h-9 cursor-pointer rounded-full px-4 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                           active
                             ? isVaultAccent
                               ? 'text-white'
-                              : 'text-white dark:text-[#030305]'
-                            : 'text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white'
+                              : 'text-white dark:text-black'
+                            : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#86868B] dark:hover:text-[#F5F5F7]'
                         }`}
                       >
                         {active && (
                           <motion.span
                             layoutId={isVaultAccent ? 'vaultFilterActive' : 'publicFilterActive'}
                             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                            className={`absolute inset-0 rounded-full ${
+                            className={`absolute inset-0 rounded-full shadow-sm ${
                               isVaultAccent
                                 ? 'bg-gradient-to-r from-amber-500 to-red-600'
-                                : 'bg-slate-900 dark:bg-white'
+                                : 'bg-[#1D1D1F] dark:bg-[#F5F5F7]'
                             }`}
                           />
                         )}
@@ -1205,11 +1204,11 @@ export default function App() {
             </section>
           </main>
 
-          {/* Clean Minimal Footer */}
-          <footer className="border-t border-slate-900/8 px-4 py-6 pb-28 dark:border-white/[0.06] sm:px-6 md:pb-8">
-            <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-500 sm:flex-row">
+          {/* Clean Minimal Apple Footer */}
+          <footer className="border-t border-black/[0.06] px-4 py-8 pb-28 dark:border-white/[0.08] sm:px-6 md:pb-10">
+            <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 text-xs text-[#6E6E73] dark:text-[#86868B] sm:flex-row">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-slate-800 dark:text-zinc-300">Havyn</span>
+                <span className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">Havyn Store</span>
                 <span aria-hidden="true">·</span>
                 <span>Crafted by Hasib Shikder</span>
               </div>
@@ -1217,7 +1216,7 @@ export default function App() {
                 href="https://www.instagram.com/aura_of_wine_"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-slate-600 transition-colors hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white"
+                className="inline-flex items-center gap-1.5 text-[#6E6E73] transition-colors hover:text-[#1D1D1F] dark:text-[#86868B] dark:hover:text-[#F5F5F7]"
               >
                 <Instagram className="h-3.5 w-3.5" />
                 <span>@aura_of_wine_</span>

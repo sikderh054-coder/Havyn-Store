@@ -32,6 +32,14 @@ export interface RemoteCustomToggle {
   enabled: boolean;
 }
 
+export interface RemoteAppUpdate {
+  latestVersion: string;
+  downloadUrl: string;
+  releaseNotes: string;
+  forceUpdate: boolean;
+  updatedAt?: number;
+}
+
 export interface RemoteAppProfile {
   id: string;
   name: string;
@@ -48,6 +56,7 @@ export interface RemoteAppProfile {
   bans: RemoteBanRecord[];
   popups: RemoteDirectPopup[];
   customToggles: RemoteCustomToggle[];
+  appUpdate?: RemoteAppUpdate;
   updatedAt: string;
 }
 

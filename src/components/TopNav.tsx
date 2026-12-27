@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Instagram, Sun, Moon, ArrowUpRight } from 'lucide-react';
+import { Sun, Moon, Lock, Unlock } from 'lucide-react';
 import { AppViewMode } from '../types/havyn';
 
 interface TopNavProps {
@@ -43,130 +43,112 @@ export function TopNav({
   };
 
   return (
-    <header className="sticky top-0 z-40 px-3 pt-2 sm:px-6 sm:pt-4">
-      <div
-        className={`mx-auto flex h-12 max-w-6xl items-center justify-between gap-4 rounded-2xl border px-3 backdrop-blur-xl transition-all duration-300 sm:h-14 sm:px-5 ${
-          vaultAccent
-            ? 'border-red-500/20 bg-white/80 shadow-[0_14px_40px_-20px_rgba(153,27,27,0.18)] dark:border-amber-400/22 dark:bg-[#160c0f]/80 dark:shadow-[0_18px_46px_-20px_rgba(0,0,0,0.9)]'
-            : 'border-slate-900/12 bg-white/80 shadow-[0_14px_40px_-20px_rgba(15,23,42,0.16)] dark:border-white/15 dark:bg-[#111115]/78 dark:shadow-[0_18px_46px_-20px_rgba(0,0,0,0.88)]'
-        }`}
-      >
-        {/* Left: Monogram H badge (ONLY stealth triple-tap trigger for Master Admin) + Havyn wordmark */}
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+    <header
+      className={`sticky top-0 z-40 border-b backdrop-blur-md transition-colors duration-300 ${
+        vaultAccent
+          ? 'border-red-500/15 bg-white/85 dark:border-amber-400/15 dark:bg-black/85'
+          : 'border-black/[0.06] bg-white/80 dark:border-white/[0.08] dark:bg-black/80'
+      }`}
+    >
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+        {/* Left: Clean Havyn branding (preserves 3-tap stealth trigger on emblem) */}
+        <div className="flex min-w-0 items-center gap-2.5 shrink-0">
           <motion.button
             type="button"
             onClick={handleLogoTap}
             whileTap={{ scale: 0.92 }}
             aria-label="Havyn emblem"
-            className={`relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border text-sm font-bold tracking-tight transition-colors ${
+            className={`relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-sm font-bold tracking-tight transition-colors ${
               viewMode === 'admin'
-                ? 'border-amber-500/45 bg-gradient-to-br from-red-600/90 to-red-950 text-amber-100 shadow-[0_0_20px_-4px_rgba(245,158,11,0.45)]'
-                : 'border-slate-900/12 bg-slate-900 text-white shadow-sm dark:border-white/20 dark:bg-gradient-to-br dark:from-white/16 dark:to-white/4 dark:text-white dark:shadow-[0_0_22px_-6px_rgba(255,255,255,0.45)]'
+                ? 'bg-gradient-to-br from-red-600 to-amber-600 text-white shadow-sm'
+                : 'bg-[#1D1D1F] text-white shadow-sm dark:bg-[#F5F5F7] dark:text-black'
             }`}
           >
-            <span className="relative z-10 font-sans text-[15px] font-bold">H</span>
+            <span className="relative z-10 font-sans text-[14px] font-bold">H</span>
             {tapPulse > 0 && (
               <motion.span
                 key={tapPulse}
-                initial={{ opacity: 0.75, scale: 0.75 }}
+                initial={{ opacity: 0.65, scale: 0.78 }}
                 animate={{ opacity: 0, scale: 1.45 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className={`pointer-events-none absolute inset-0 rounded-xl border ${
-                  vaultAccent ? 'border-amber-400/70' : 'border-slate-900/40 dark:border-white/50'
+                transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+                className={`pointer-events-none absolute inset-0 rounded-[10px] border ${
+                  vaultAccent ? 'border-amber-400/70' : 'border-[#0071E3]/50 dark:border-white/50'
                 }`}
               />
             )}
           </motion.button>
 
-          <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onChangeView('store')}
-              className="cursor-pointer truncate font-sans text-[15px] font-semibold tracking-tight text-slate-900 whitespace-nowrap dark:text-white sm:text-base"
-            >
-              Havyn
-            </button>
-            <span
-              className={`hidden items-center gap-1.5 border-l pl-2.5 font-mono text-[10px] font-medium tracking-[0.14em] uppercase whitespace-nowrap shrink-0 sm:inline-flex ${
-                viewMode === 'admin'
-                  ? 'border-amber-500/30 text-red-700 dark:text-amber-300/90'
-                  : viewMode === 'hidden'
-                    ? 'border-red-500/25 text-red-700 dark:text-amber-200/85'
-                    : 'border-slate-900/12 text-slate-500 dark:border-white/12 dark:text-zinc-400'
-              }`}
-            >
-              {viewMode === 'admin'
-                ? 'Master Admin'
-                : viewMode === 'hidden'
-                  ? 'Hidden Apps'
-                  : 'Verified Hub'}
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={() => onChangeView('store')}
+            className="cursor-pointer font-sans text-[17px] font-semibold tracking-tight text-[#1D1D1F] whitespace-nowrap shrink-0 dark:text-[#F5F5F7]"
+          >
+            Havyn
+          </button>
         </div>
 
-        {/* Center: Clean desktop view links */}
+        {/* Center: Clean single-line navigation links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-6 text-[13px] font-medium md:flex"
+          className="hidden items-center gap-8 text-[13px] font-medium md:flex"
         >
           <button
             type="button"
             onClick={() => onChangeView('store')}
             className={`cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
               viewMode === 'store'
-                ? 'text-slate-950 font-semibold dark:text-white'
-                : 'text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
+                ? 'text-[#1D1D1F] font-semibold dark:text-[#F5F5F7]'
+                : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#86868B] dark:hover:text-[#F5F5F7]'
             }`}
           >
-            App Store
+            Store
           </button>
           <button
             type="button"
             onClick={() => onChangeView('hidden')}
             className={`cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
               viewMode === 'hidden'
-                ? 'text-red-700 font-semibold dark:text-amber-300'
-                : 'text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
+                ? 'text-[#0071E3] font-semibold dark:text-[#0A84FF]'
+                : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#86868B] dark:hover:text-[#F5F5F7]'
             }`}
           >
             Access
           </button>
         </nav>
 
-        {/* Right: Instagram pill + sleek Sun/Moon Dark/Light Mode Switcher (NO Lock icon) */}
-        <div className="flex shrink-0 items-center gap-2">
-          <a
-            href="https://www.instagram.com/aura_of_wine_"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium whitespace-nowrap shrink-0 transition-all duration-200 sm:px-3.5 ${
-              vaultAccent
-                ? 'border-red-500/20 bg-white/60 text-slate-800 hover:bg-white dark:border-amber-400/20 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-amber-400/40 dark:hover:bg-white/[0.08]'
-                : 'border-slate-900/12 bg-white/75 text-slate-800 hover:border-slate-900/25 hover:bg-white dark:border-white/12 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:border-white/25 dark:hover:bg-white/[0.1] dark:hover:text-white'
-            }`}
-          >
-            <Instagram className="h-3.5 w-3.5 shrink-0 text-slate-600 dark:text-zinc-300" />
-            <span className="hidden sm:inline">@aura_of_wine_</span>
-            <span className="sm:hidden">Instagram</span>
-            <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" />
-          </a>
-
+        {/* Right: Minimal theme toggle + subtle Admin lock icon */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <motion.button
             type="button"
-            whileTap={{ scale: 0.9, rotate: 18 }}
+            whileTap={{ scale: 0.92 }}
             onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            title={theme === 'dark' ? 'Switch to Apple White' : 'Switch to Obsidian Dark'}
             aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition-all duration-200 ${
-              vaultAccent
-                ? 'border-red-500/20 bg-white/60 text-slate-700 hover:text-slate-950 dark:border-amber-400/20 dark:bg-white/[0.04] dark:text-amber-200 dark:hover:border-amber-400/40 dark:hover:bg-white/[0.09]'
-                : 'border-slate-900/12 bg-white/75 text-slate-700 hover:border-slate-900/25 hover:bg-white hover:text-slate-950 dark:border-white/12 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/28 dark:hover:bg-white/[0.1] dark:hover:text-white'
-            }`}
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F7] text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] dark:bg-[#1C1C1E] dark:text-[#F5F5F7] dark:hover:bg-[#2C2C2E]"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4" />
             ) : (
               <Moon className="h-4 w-4" />
+            )}
+          </motion.button>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={onTriggerAdminModal}
+            title={viewMode === 'admin' ? 'Lock Master Admin' : 'Admin Access'}
+            aria-label={viewMode === 'admin' ? 'Lock Master Admin' : 'Admin Access'}
+            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
+              viewMode === 'admin'
+                ? 'bg-red-600/12 text-red-600 hover:bg-red-600/20 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25'
+                : 'bg-[#F5F5F7] text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#1D1D1F] dark:bg-[#1C1C1E] dark:text-[#86868B] dark:hover:bg-[#2C2C2E] dark:hover:text-[#F5F5F7]'
+            }`}
+          >
+            {viewMode === 'admin' ? (
+              <Unlock className="h-4 w-4" />
+            ) : (
+              <Lock className="h-4 w-4" />
             )}
           </motion.button>
         </div>
