@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T07:47:25.771Z",
+  "updatedAt": "2026-12-27T07:50:09.888Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -18,12 +18,12 @@
       "maintenanceMessage": "Havyn AI is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
         "enabled": true,
-        "text": "🚀 Havyn AI নতুন ক্লিন আপডেট (v2.1) এসেছে! পুরনো অ্যাপ Uninstall না করে সরাসরি sikderh054-coder.github.io/Havyn-Store থেকে নতুন ভার্সনটি Download ও Update করে নিন (আপনার API Key ঠি"
+        "text": "🚀 Havyn AI নতুন আপডেট (v2.1) এসেছে! ফোনের পুরনো অ্যাপটি ডিলিট (Uninstall) করে আমাদের Havyn Store ওয়েবসাইট থেকে নতুন ভার্সনটি ডাউনলোড ও ইনস্টল করে নিন।"
       },
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-27T07:47:22.691Z"
+      "updatedAt": "2026-12-27T07:50:07.558Z"
     }
   }
 }
