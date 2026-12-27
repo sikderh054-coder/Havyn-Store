@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T07:37:55.737Z",
+  "updatedAt": "2026-12-27T07:47:25.771Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -13,17 +13,17 @@
         "directPopup",
         "noticeBanner"
       ],
-      "appEnabled": false,
-      "maintenanceMode": true,
+      "appEnabled": true,
+      "maintenanceMode": false,
       "maintenanceMessage": "Havyn AI is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
-        "enabled": false,
-        "text": "Dudu dew"
+        "enabled": true,
+        "text": "🚀 Havyn AI নতুন ক্লিন আপডেট (v2.1) এসেছে! পুরনো অ্যাপ Uninstall না করে সরাসরি sikderh054-coder.github.io/Havyn-Store থেকে নতুন ভার্সনটি Download ও Update করে নিন (আপনার API Key ঠি"
       },
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-27T07:37:54.763Z"
+      "updatedAt": "2026-12-27T07:47:22.691Z"
     }
   }
 }
