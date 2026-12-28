@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T15:22:45.442Z",
+  "updatedAt": "2026-12-28T15:24:49.284Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -43,27 +43,17 @@
         "noticeBanner",
         "customToggles"
       ],
-      "appEnabled": true,
-      "maintenanceMode": false,
+      "appEnabled": false,
+      "maintenanceMode": true,
       "maintenanceMessage": "Havyn Chat is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
         "enabled": false,
         "text": "Helllo all"
       },
-      "bans": [
-        {
-          "userId": "HVN-2026-YWWA",
-          "userName": "Hasib",
-          "deviceId": "DEV-E4VDDX1G",
-          "apiKeyMasked": "Protected",
-          "reason": "Testing",
-          "bannedAt": 1798471350646,
-          "expiresAt": 1798473150645
-        }
-      ],
+      "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-28T15:22:30.646Z"
+      "updatedAt": "2026-12-28T15:24:47.844Z"
     }
   }
 }
