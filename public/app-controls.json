@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-27T08:39:51.979Z",
+  "updatedAt": "2026-12-28T14:29:22.509Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -23,14 +23,37 @@
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-27T08:39:48.347Z",
       "appUpdate": {
         "latestVersion": "2.1",
         "downloadUrl": "https://github.com/sikderh054-coder/Havyn-AI/releases/download/v1.0/Havyn-AI-v1.0.apk",
         "releaseNotes": "Havyn AI (v2.1) is a next-generation, ultra-clean AI assistant engineered by Hasib Shikder. Designed with a distraction-free, modern interface, it brings lightning-fast intelligence, real-time web knowledge, and academic problem-solving right to your fingertips.\n\n✨ Key Features:\n• Ultra-Clean Minimal UI: Distraction-free Light & Obsidian Dark themes with instant launch speed.\n• Multi-Mode Intelligence: Switch seamlessly between Friendly, Tutor, and Pro Coder modes.\n• Study & Math Lab: Snap a pho",
         "forceUpdate": false,
         "updatedAt": 1798360788346
-      }
+      },
+      "updatedAt": "2026-12-27T08:39:48.347Z"
+    },
+    "havyn-chat": {
+      "id": "havyn-chat",
+      "name": "Havyn Chat",
+      "modules": [
+        "killSwitch",
+        "banSystem",
+        "userRegistry",
+        "directPopup",
+        "noticeBanner",
+        "customToggles"
+      ],
+      "appEnabled": true,
+      "maintenanceMessage": "Havyn Chat is undergoing brief scheduled maintenance. Please try again shortly.",
+      "noticeBanner": {
+        "enabled": false,
+        "text": ""
+      },
+      "bans": [],
+      "popups": [],
+      "customToggles": [],
+      "updatedAt": "2026-12-28T14:28:32.769Z",
+      "maintenanceMode": false
     }
   }
 }
