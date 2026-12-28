@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T15:08:36.005Z",
+  "updatedAt": "2026-12-28T15:22:45.442Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -50,10 +50,20 @@
         "enabled": false,
         "text": "Helllo all"
       },
-      "bans": [],
+      "bans": [
+        {
+          "userId": "HVN-2026-YWWA",
+          "userName": "Hasib",
+          "deviceId": "DEV-E4VDDX1G",
+          "apiKeyMasked": "Protected",
+          "reason": "Testing",
+          "bannedAt": 1798471350646,
+          "expiresAt": 1798473150645
+        }
+      ],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-28T15:08:34.565Z"
+      "updatedAt": "2026-12-28T15:22:30.646Z"
     }
   }
 }
