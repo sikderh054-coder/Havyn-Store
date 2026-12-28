@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T15:24:49.284Z",
+  "updatedAt": "2026-12-28T15:26:09.636Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -43,8 +43,8 @@
         "noticeBanner",
         "customToggles"
       ],
-      "appEnabled": false,
-      "maintenanceMode": true,
+      "appEnabled": true,
+      "maintenanceMode": false,
       "maintenanceMessage": "Havyn Chat is undergoing brief scheduled maintenance. Please try again shortly.",
       "noticeBanner": {
         "enabled": false,
@@ -53,7 +53,7 @@
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-28T15:24:47.844Z"
+      "updatedAt": "2026-12-28T15:26:08.793Z"
     }
   }
 }
