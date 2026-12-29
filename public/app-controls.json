@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T16:03:20.750Z",
+  "updatedAt": "2026-12-29T16:10:59.908Z",
   "apps": {
     "havyn-ai": {
       "id": "havyn-ai",
@@ -53,14 +53,14 @@
       "bans": [],
       "popups": [],
       "customToggles": [],
-      "updatedAt": "2026-12-29T16:02:41.152Z",
       "appUpdate": {
         "latestVersion": "2.4.0",
         "downloadUrl": "https://github.com/sikderh054-coder/Havyn-Chat/releases/download/v2.4.0/Havyn-Chat-v2.4.0.apk",
         "releaseNotes": "Update NOW",
         "forceUpdate": false,
-        "updatedAt": 1798560161152
-      }
+        "updatedAt": 1798560240632
+      },
+      "updatedAt": "2026-12-29T16:04:13.575Z"
     }
   }
 }
